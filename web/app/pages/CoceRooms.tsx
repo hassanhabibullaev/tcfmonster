@@ -7,7 +7,7 @@ import { useMe } from "../main.tsx";
 import { api, ApiError } from "../api.ts";
 import { loadExam, type Question, type Section } from "../coce/bank.ts";
 import type { Level } from "../../../shared/progress.ts";
-import { PracticeRoom, ExamRoom, useRoomWords, DURATION_MIN, type Attempt, type Help } from "../coce/room/index.ts";
+import { PracticeRoom, ExamRoom, useRoomWords, DURATION_MIN, TONES, type Attempt, type Help, type Tone } from "../coce/room/index.ts";
 import { noteRunning, currentRunning, takeStart } from "../coce/pages/index.ts";
 import { Hallway } from "../sim/index.ts";
 import "../sim/sim.css";
@@ -20,8 +20,9 @@ export function PracticeRoute({ section, level }: {
     const { lang } = useT();
     const { me, update } = useMe();
     const q = Number(new URLSearchParams(location.search).get("q"));
+    const show = (new URLSearchParams(location.search).get("show") ?? "").split(",").filter((t): t is Tone => (TONES as string[]).includes(t));
     return (<Frame mode="room">
-      <PracticeRoom section={section} level={level} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
+      <PracticeRoom section={section} level={level} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} show={show.length ? show : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
     </Frame>);
 }
 type SalleState = {

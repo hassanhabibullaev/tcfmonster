@@ -10,10 +10,11 @@ export type PickerProps = {
     tone: (n: number) => PickTone;
     fresh?: (n: number) => boolean;
     onPick?: (n: number) => void;
+    only?: number[] | null;
     lang: Lang;
     legend?: boolean;
 };
-export function Picker({ open, onClose, current, total, tone, fresh, onPick, lang, legend = false }: PickerProps) {
+export function Picker({ open, onClose, current, total, tone, fresh, onPick, only, lang, legend = false }: PickerProps) {
     const w = useRoomWords(lang);
     const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
@@ -32,7 +33,7 @@ export function Picker({ open, onClose, current, total, tone, fresh, onPick, lan
         onClose(); }} aria-label={w.pickerTitle}>
       <div className="cr-picker-body">
         <div className="cr-picker-grid" role="list">
-          {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+          {(only ?? Array.from({ length: total }, (_, i) => i + 1)).map((n) => {
             const t = tone(n);
             const label = `${w.questionOf(n, total)} · ${name(t)}`;
             return onPick ? (<button key={n} type="button" role="listitem" className="cr-pick" data-tone={t} data-fresh={fresh?.(n) ? "" : undefined} aria-current={n === current ? "true" : undefined} aria-label={label} onClick={() => { onPick(n); onClose(); }}>{n}</button>) : (<span key={n} role="listitem" className="cr-pick" data-tone={t} data-fresh={fresh?.(n) ? "" : undefined} aria-current={n === current ? "true" : undefined} aria-label={label}>{n}</span>);

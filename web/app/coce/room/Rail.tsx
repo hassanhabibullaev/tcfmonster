@@ -11,11 +11,12 @@ export type RailProps = {
     tone: (n: number) => PickTone;
     fresh?: (n: number) => boolean;
     onPick?: (n: number) => void;
+    only?: number[] | null;
     lang: Lang;
     ref?: Ref<RailHandle>;
 };
 const quiet = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-export function Rail({ current, total, tone, fresh, onPick, lang, ref }: RailProps) {
+export function Rail({ current, total, tone, fresh, onPick, only, lang, ref }: RailProps) {
     const w = useRoomWords(lang);
     const nav = useRef<HTMLElement>(null);
     const name = (t: PickTone) => (t === "done" ? w.done : t === "todo" ? w.todo : w.legend[t]);
@@ -32,7 +33,7 @@ export function Rail({ current, total, tone, fresh, onPick, lang, ref }: RailPro
         },
     }), []);
     return (<nav ref={nav} className="cr-rail" aria-label={w.pickerTitle} tabIndex={-1} data-no-thumb="">
-      {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+      {(only ?? Array.from({ length: total }, (_, i) => i + 1)).map((n) => {
             const t = tone(n);
             const f = fresh?.(n) ? "" : undefined;
             const label = `${w.questionOf(n, total)} · ${name(t)}${f !== undefined ? ` · ${w.added}` : ""}`;
@@ -41,16 +42,16 @@ export function Rail({ current, total, tone, fresh, onPick, lang, ref }: RailPro
         })}
     </nav>);
 }
-export function Strip({ current, total, tone, fresh, onPick, lang }: Omit<RailProps, "ref">) {
+export function Strip({ current, total, tone, fresh, onPick, only, lang }: Omit<RailProps, "ref">) {
     const w = useRoomWords(lang);
     const nav = useRef<HTMLElement>(null);
     const name = (t: PickTone) => (t === "done" ? w.done : t === "todo" ? w.todo : w.legend[t]);
     useEffect(() => {
         const el = nav.current?.querySelector<HTMLElement>(`[aria-current="true"]`);
         el?.scrollIntoView({ inline: "center", block: "nearest", behavior: quiet() ? "auto" : "smooth" });
-    }, [current, total]);
+    }, [current, total, only]);
     return (<nav ref={nav} className="cr-strip" aria-label={w.pickerTitle}>
-      {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+      {(only ?? Array.from({ length: total }, (_, i) => i + 1)).map((n) => {
             const t = tone(n);
             const f = fresh?.(n) ? "" : undefined;
             const label = `${w.questionOf(n, total)} · ${name(t)}${f !== undefined ? ` · ${w.added}` : ""}`;

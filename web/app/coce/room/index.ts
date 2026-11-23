@@ -1,5 +1,5 @@
 import "./room.css";
-export { PracticeRoom, type PracticeRoomProps, type Help } from "./PracticeRoom.tsx";
+export { PracticeRoom, TONES, type PracticeRoomProps, type Help, type Tone } from "./PracticeRoom.tsx";
 export { ExamRoom, type ExamRoomProps } from "./ExamRoom.tsx";
 export { Player, type PlayerProps, type PlayerHandle } from "./Player.tsx";
 export { Transcript, type TranscriptProps } from "./Transcript.tsx";

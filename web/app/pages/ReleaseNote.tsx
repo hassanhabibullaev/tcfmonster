@@ -17,10 +17,17 @@ type Release = {
 };
 const RELEASES: Release[] = [
     {
+        id: "2026-11-23", date: "2026-11-23", forNew: true, party: true,
+        row: {
+            fr: <><a {...linkProps("/co/exam")}>Examen d'écoute n° 44</a>, filtre par couleur et Mode rapide, 4 questions corrigées</>,
+            en: <><a {...linkProps("/co/exam")}>Listening exam no. 44</a>, colour filter and Quick mode, 4 questions fixed</>,
+        },
+    },
+    {
         id: "2026-11-18", date: "2026-11-18", forNew: true, party: true,
         row: {
-            fr: <><a {...linkProps("/co/exam")}>Examen d'écoute n° 43</a>, l'écrit sans chrono, 25 corrections du simulateur</>,
-            en: <><a {...linkProps("/co/exam")}>Listening exam no. 43</a>, writing without the timer, 25 simulator fixes</>,
+            fr: <><a {...linkProps("/co/exam")}>Examen d'écoute n° 43</a>, l'écrit sans chrono, des bugs corrigés</>,
+            en: <><a {...linkProps("/co/exam")}>Listening exam no. 43</a>, writing without the timer, bug fixes</>,
         },
     },
     {
@@ -122,8 +129,8 @@ const NOV18 = {
         points: [
             { icon: "co", b: "Examen d'écoute n° 43", t: "39 nouvelles questions, aussi à l'entraînement, de A1 à C2, avec indices, traductions et explications.", to: "/co/exam", go: "Commencer" },
             { icon: "clock", b: "Écrire sans chrono", t: "Sur la page de lancement de l'expression écrite, choisissez « Sans chrono » : pas de compte à rebours, vous rendez quand vous voulez, la correction est la même.", to: "/ee", go: "Essayer" },
-            { icon: "check", b: "25 corrections du simulateur", t: "À l'oral : une seule voix d'examinatrice, chaque transcription à sa place, l'écran reste allumé, le bouton pour parler plus fiable. À l'écrit : le chrono ne s'arrête plus quand vous tapez, une note n'est jamais demandée deux fois, des messages d'erreur plus clairs." },
-            { icon: "flag", b: "Vos signalements", t: "Un encadré sous le lecteur indique maintenant un enregistrement abîmé. Trois questions corrigées." },
+            { icon: "check", b: "Bugs corrigés", t: "Vous nous avez dit qu'à l'oral l'examinatrice parlait parfois deux fois, ou que la tâche suivante démarrait sans sujet : c'est réglé, et le simulateur tient mieux sur téléphone. À l'écrit, le chrono et la correction sont plus fiables." },
+            { icon: "flag", b: "Questions corrigées", t: "Grâce à vos signalements, trois questions sont rectifiées, et un enregistrement abîmé est maintenant signalé sous le lecteur. Merci !" },
         ],
     },
     en: {
@@ -131,11 +138,49 @@ const NOV18 = {
         points: [
             { icon: "co", b: "Listening exam no. 43", t: "39 new questions, also in practice, from A1 to C2, with hints, translations and explanations.", to: "/co/exam", go: "Start" },
             { icon: "clock", b: "Write without the timer", t: "On the writing setup page pick “No timer”: no countdown, hand in when you like, the same marking.", to: "/ee", go: "Try it" },
-            { icon: "check", b: "25 simulator fixes", t: "Speaking: one examiner's voice, every transcript in its place, the screen stays on, a more reliable push-to-talk. Writing: the clock no longer stops while you type, a mark is never asked for twice, clearer error messages." },
-            { icon: "flag", b: "Your reports", t: "A box under the player now says when a recording is damaged. Three questions fixed." },
+            { icon: "check", b: "Bug fixes", t: "You told us that in speaking the examiner sometimes talked twice, or the next task started without its subject: that's fixed, and the simulator holds up better on phones. In writing, the clock and the marking are more reliable." },
+            { icon: "flag", b: "Questions fixed", t: "Thanks to your reports, three questions are corrected, and a damaged recording is now flagged under the player. Thank you!" },
         ],
     },
 } as const;
+const NOV23 = {
+    fr: {
+        title: "Un nouvel examen d'écoute !",
+        points: [
+            { icon: "co", b: "Examen d'écoute n° 44", t: "39 nouvelles questions, aussi à l'entraînement, de A1 à C2, avec indices, traductions et explications.", to: "/co/exam", go: "Commencer" },
+            { icon: "filter", b: "Filtrer par couleur", t: "À l'entraînement, n'affichez que les questions nouvelles, justes, fausses ou corrigées : par exemple seulement les fausses, pour réviser. Vous nous l'aviez demandé !" },
+            { icon: "bolt", b: "Mode rapide", t: "Toutes les questions d'un niveau sur une seule page, à parcourir d'un trait." },
+            { icon: "flag", b: "4 questions corrigées", t: "Grâce à vos signalements. Merci !" },
+        ],
+    },
+    en: {
+        title: "A new listening exam!",
+        points: [
+            { icon: "co", b: "Listening exam no. 44", t: "39 new questions, also in practice, from A1 to C2, with hints, translations and explanations.", to: "/co/exam", go: "Start" },
+            { icon: "filter", b: "Filter by colour", t: "In practice, show only the new, right, wrong or corrected questions: only the wrong ones to revise, for example. You asked for it!" },
+            { icon: "bolt", b: "Quick mode", t: "Every question of a level on one page, to go through in one go." },
+            { icon: "flag", b: "4 questions fixed", t: "Thanks to your reports. Thank you!" },
+        ],
+    },
+} as const;
+function Nov23Body({ lang, close }: {
+    lang: Lang;
+    close: () => void;
+}) {
+    const w = NOV23[lang];
+    return (<>
+      <h2 id="release-title">{w.title}</h2>
+      <ul className="release-points">
+        {w.points.map((p) => {
+            const link = "to" in p ? linkProps(p.to) : null;
+            return (<li key={p.b}>
+              <span className="release-point-icon"><Icon name={p.icon} size={18}/></span>
+              <span><b>{p.b}</b> {p.t}{link && "go" in p && <> <a href={link.href} onClick={(e) => { close(); link.onClick(e); }}>{p.go} →</a></>}</span>
+            </li>);
+        })}
+      </ul>
+    </>);
+}
 function Nov18Body({ lang, close }: {
     lang: Lang;
     close: () => void;
@@ -157,7 +202,7 @@ function Nov18Body({ lang, close }: {
 const BODIES: Record<string, (p: {
     lang: Lang;
     close: () => void;
-}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body };
+}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body, "2026-11-23": Nov23Body };
 function useConfetti(on: boolean, canvas: React.RefObject<HTMLCanvasElement | null>) {
     useEffect(() => {
         const c = canvas.current;

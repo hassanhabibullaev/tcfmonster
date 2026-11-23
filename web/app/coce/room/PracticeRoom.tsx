@@ -17,6 +17,7 @@ import { Rail, Strip, type RailHandle } from "./Rail.tsx";
 import { useFlash, useKeys, useOnline, usePhone } from "./hooks.ts";
 import { playAnswerTone } from "./sound.ts";
 import { useRoomWords } from "./words.ts";
+import { QuickMode } from "./QuickMode.tsx";
 import { api, ApiError } from "../../api.ts";
 import { useToast } from "../../main.tsx";
 export type Help = {
@@ -41,13 +42,16 @@ export type PracticeRoomProps = {
     settings?: Help | null;
     onSettings?: (help: Help) => void;
     start?: number | null;
+    show?: Tone[] | null;
 };
+export type Tone = "grey" | "green" | "red" | "amber";
+export const TONES: Tone[] = ["grey", "green", "red", "amber"];
 type Local = {
     qid: string;
     chosen: Key | null;
     retrying: boolean;
 };
-export function PracticeRoom({ section, level, lang, onExit, settings, onSettings, start: startAt }: PracticeRoomProps) {
+export function PracticeRoom({ section, level, lang, onExit, settings, onSettings, start: startAt, show }: PracticeRoomProps) {
     const w = useRoomWords(lang);
     const store = useLevel(section, level);
     const loaded = useSection(section).levels !== null;
@@ -71,6 +75,11 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     const [moreOpen, setMoreOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [sending, setSending] = useState(false);
+    const [filter, setFilter] = useState<Tone[] | null>(null);
+    const [list, setList] = useState<number[] | null>(null);
+    const [filterOpen, setFilterOpen] = useState(false);
+    const [draft, setDraft] = useState<Tone[]>([]);
+    const [quick, setQuick] = useState<"off" | "loading" | "on">("off");
     useEffect(() => {
         let alive = true;
         setQuestions(null);
@@ -96,6 +105,15 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
             setIdx(startAt - 1);
             return;
         }
+        if (show?.length) {
+            const only = qs.map((x, i) => (show.includes(store.state.q[x.id]?.s ?? "grey") ? i : -1)).filter((i) => i >= 0);
+            if (only.length && only.length < qs.length) {
+                setFilter(show);
+                setList(only);
+                setIdx(only[0]);
+                return;
+            }
+        }
         const from = Math.max(0, (store.state.pos ?? 1) - 1);
         const grey = (i: number) => !store.state.q[qs[i].id];
         let start = -1;
@@ -111,6 +129,8 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     const q = qs && idx !== null ? qs[idx] : null;
     const n = (idx ?? 0) + 1;
     const total = qs?.length ?? 0;
+    const at = list && idx !== null ? list.indexOf(idx) : -1;
+    const only = useMemo(() => list?.map((i) => i + 1) ?? null, [list]);
     useEffect(() => {
         if (!q)
             return;
@@ -143,11 +163,40 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     }, [q, answered, store]);
     const go = useCallback((i: number) => { if (qs && i >= 0 && i < qs.length)
         setIdx(i); }, [qs]);
-    const next = useCallback(() => { if (!qs || idx === null)
-        return; if (idx >= qs.length - 1)
+    const neighbour = useCallback((dir: 1 | -1): number | null => {
+        if (!qs || idx === null)
+            return null;
+        if (!list) {
+            const i = idx + dir;
+            return i >= 0 && i < qs.length ? i : null;
+        }
+        const j = dir === 1 ? list.find((i) => i > idx) : [...list].reverse().find((i) => i < idx);
+        return j ?? null;
+    }, [qs, idx, list]);
+    const next = useCallback(() => { const i = neighbour(1); if (i === null)
         onExit();
     else
-        go(idx + 1); }, [qs, idx, go, onExit]);
+        go(i); }, [neighbour, go, onExit]);
+    const prev = useCallback(() => { const i = neighbour(-1); if (i !== null)
+        go(i); }, [neighbour, go]);
+    const toneOf = useCallback((i: number): Tone => (qs ? store.state.q[qs[i]?.id]?.s ?? "grey" : "grey"), [qs, store.state]);
+    const openFilter = () => { setDraft(filter ?? []); setFilterOpen(true); };
+    const applyFilter = (colours: Tone[]) => {
+        setFilterOpen(false);
+        if (!qs)
+            return;
+        const picked = qs.map((_, i) => (colours.includes(toneOf(i)) ? i : -1)).filter((i) => i >= 0);
+        if (!colours.length || colours.length === TONES.length || !picked.length) {
+            setFilter(null);
+            setList(null);
+            return;
+        }
+        setFilter(colours);
+        setList(picked);
+        if (idx === null || !picked.includes(idx))
+            setIdx(picked.find((i) => i >= (idx ?? 0)) ?? picked[0]);
+    };
+    const openQuick = () => { setQuick("loading"); setTimeout(() => setQuick((v) => (v === "loading" ? "on" : v)), 450); };
     const retry = () => { if (q)
         setLocal({ qid: q.id, chosen: null, retrying: true }); };
     const openReport = () => { setMessage(""); setReportOpen(true); };
@@ -168,21 +217,21 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
             setSending(false);
         }
     };
-    useKeys(!!q, {
+    useKeys(!!q && quick === "off" && !filterOpen, {
         digit: (d) => { const o = q?.options[d - 1]; if (o && !answered)
             pick(o.key); },
         enter: () => { if (answered)
             next(); },
         space: section === "co" ? () => player.current?.toggle() : undefined,
         esc: onExit,
-        left: () => go((idx ?? 0) - 1),
+        left: prev,
         right: () => { if (answered)
             next(); },
     });
     const today = localDay();
     const fresh = useCallback((k: number) => isFresh(qs?.[k - 1]?.added, today), [qs, today]);
     const tone = useCallback((k: number): PickTone => { const e = qs ? store.state.q[qs[k - 1]?.id] : undefined; return e ? e.s : "grey"; }, [qs, store.state]);
-    const parts = useMemo(() => {
+    const all = useMemo(() => {
         const c = { green: 0, amber: 0, red: 0 };
         for (const x of qs ?? []) {
             const e = store.state.q[x.id];
@@ -191,6 +240,17 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
         }
         return c;
     }, [qs, store.state]);
+    const parts = useMemo(() => {
+        if (!list || !qs)
+            return all;
+        const c = { green: 0, amber: 0, red: 0 };
+        for (const i of list) {
+            const e = store.state.q[qs[i].id];
+            if (e)
+                c[e.s]++;
+        }
+        return c;
+    }, [all, list, qs, store.state]);
     const title = useMemo(() => <span className="cr-title-text">{w[section]} · {level}</span>, [section, level, w]);
     const progress = (nn: number, tt: number): Progress => ({
         n: nn, total: tt, parts,
@@ -201,7 +261,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     if (questions === "failed") {
         return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(0, 0)} left={null} right={<div className="cr-band bad"><span>{w.loadFailed}</span><Button size="sm" icon="refresh" onClick={() => setTries((t) => t + 1)}>{w.retry}</Button></div>} foot={null}/>);
     }
-    if (!q) {
+    if (!q || quick === "loading") {
         return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(0, total)} left={<div className="skeleton tall"/>} right={<div className="skeleton tall"/>} foot={null}/>);
     }
     const langSeg = <MiniSeg value={english ? "en" : "fr"} options={[["fr", "FR"], ["en", "EN"]]} onChange={(v) => setSwitch("english", v === "en")} label={w.english}/>;
@@ -244,7 +304,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     const canMark = colour === "green" || colour === "amber";
     const mark = () => store.mark(q.id, colour === "green" ? "amber" : "green");
     const foot = (<>
-      <Button kind="quiet" onClick={() => go(idx! - 1)} disabled={idx === 0} className="cr-prev" aria-label={w.prev}><Icon name="chevronLeft" size={20} className="mob-only"/><span className="desk-only">{w.prev}</span></Button>
+      <Button kind="quiet" onClick={prev} disabled={neighbour(-1) === null} className="cr-prev" aria-label={w.prev}><Icon name="chevronLeft" size={20} className="mob-only"/><span className="desk-only">{w.prev}</span></Button>
       {colour !== "grey" && <Button size="sm" onClick={() => setResetOpen(true)} className="cr-reset desk-only">{w.reset}</Button>}
       <span className="cr-foot-mid">
         <span className="cr-saved" aria-live="polite">{saved ? <><Icon name="check" size={14} className="mob-only"/>{w.saved}</> : ""}</span>
@@ -253,15 +313,20 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
           </button>)}
       </span>
       {canRetry && <Button onClick={retry} className="cr-retry desk-only">{w.retry}</Button>}
-      <Button kind={answered ? "primary" : "plain"} onClick={next} className="cr-main" aria-label={idx === total - 1 && answered ? w.back : w.next}>
-        <span className="desk-only">{idx === total - 1 && answered ? w.back : w.next}</span><Icon name="chevronRight" size={22} className="mob-only"/>
+      <Button kind={answered ? "primary" : "plain"} onClick={next} className="cr-main" aria-label={neighbour(1) === null && answered ? w.back : w.next}>
+        <span className="desk-only">{neighbour(1) === null && answered ? w.back : w.next}</span><Icon name="chevronRight" size={22} className="mob-only"/>
       </Button>
     </>);
-    const touched = parts.green + parts.amber + parts.red;
+    const touched = all.green + all.amber + all.red;
+    const filterBtn = (<Button size="sm" kind="quiet" icon="filter" className="cr-filter desk-only" aria-haspopup="dialog" aria-pressed={!!filter} onClick={openFilter}>
+      {w.filter}{filter && <span className="cr-filter-dots" aria-hidden="true">{TONES.filter((t) => filter.includes(t)).map((t) => <i key={t} className="cr-pick cr-pick-dot" data-tone={t}/>)}</span>}
+    </Button>);
     const more = (<>
-    {touched > 0 && <Button size="sm" kind="quiet" icon="refresh" className="cr-restart desk-only" onClick={() => setRestartOpen(true)}>{w.restart}</Button>}
+    {touched > 0 && <Button size="sm" kind="quiet" icon="refresh" className="cr-restart desk-only" title={w.restart} aria-label={w.restart} onClick={() => setRestartOpen(true)}><span className="cr-wide">{w.restart}</span></Button>}
+    {filterBtn}
+    <Button size="sm" kind="quiet" icon="bolt" className="cr-quick desk-only" onClick={openQuick}>{w.quick}</Button>
     
-    <Button size="sm" kind="quiet" icon={reported.has(q.id) ? "check" : "flag"} className="cr-report desk-only" title={reported.has(q.id) ? w.reported : undefined} onClick={openReport}>{w.report}</Button>
+    <Button size="sm" kind="quiet" icon={reported.has(q.id) ? "check" : "flag"} className="cr-report desk-only" title={reported.has(q.id) ? w.reported : w.report} aria-label={w.report} onClick={openReport}><span className="cr-wide">{w.report}</span></Button>
     <button type="button" className="cr-more-btn mob-only" aria-label={w.more} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}><Icon name="more" size={20}/></button>
     </>);
     const moreRows: MoreRow[] = [];
@@ -274,15 +339,36 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     if (colour !== "grey")
         moreRows.push({ icon: "x", label: w.reset, on: () => setResetOpen(true) });
     moreRows.push({ icon: "alert", tone: "bad", label: reported.has(q.id) ? `${w.report} · ${w.reported}` : w.report, on: openReport });
+    moreRows.unshift({ icon: "filter", label: filter ? `${w.filter} · ${filter.map((t) => w.legend[t]).join(", ")}` : w.filter, on: openFilter }, { icon: "bolt", label: w.quick, on: openQuick });
     if (touched > 0)
         moreRows.push({ icon: "refresh", tone: "bad", label: w.restart, on: () => setRestartOpen(true) });
-    return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(n, total)} english={english} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={level} subline={total ? `${n} / ${total}` : undefined} more={more} strip={total ? <Strip current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} lang={lang}/> : undefined} rail={<Rail ref={rail} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} lang={lang}/>} band={!online ? <><Icon name="wifiOff" size={16}/><span>{w.offlinePractice}</span></> : undefined} left={left} right={right} foot={foot}>
+    const grey = total - all.green - all.amber - all.red;
+    const countOf = (t: Tone) => (t === "grey" ? grey : all[t]);
+    const filterSheet = (<Sheet open={filterOpen} title={w.filterTitle} onClose={() => setFilterOpen(false)} actions={<><Button onClick={() => applyFilter([])}>{w.filterAll}</Button><Button kind="primary" disabled={!draft.some((t) => countOf(t) > 0)} onClick={() => applyFilter(draft)}>{w.filterApply}</Button></>}>
+      <div className="cr-filter-rows" role="group" aria-label={w.filterTitle}>
+        {TONES.map((t) => (<button key={t} type="button" className="cr-filter-row" role="checkbox" aria-checked={draft.includes(t)} disabled={!countOf(t)} onClick={() => setDraft((d) => (d.includes(t) ? d.filter((x) => x !== t) : [...d, t]))}>
+            <i className="cr-filter-box" aria-hidden="true">{draft.includes(t) && <Icon name="check" size={14}/>}</i>
+            <i className="cr-pick cr-pick-dot" data-tone={t} aria-hidden="true"/>
+            <b>{w.legend[t]}</b>
+            <span className="num">{countOf(t)}</span>
+          </button>))}
+      </div>
+    </Sheet>);
+    const shownN = list ? Math.max(1, at + 1) : n;
+    const shownTotal = list ? list.length : total;
+    if (quick === "on") {
+        return (<QuickMode section={section} level={level} lang={lang} questions={qs!} list={list ?? qs!.map((_, i) => i)} state={store.state} onAnswer={store.answer} onBack={onExit} onStandard={() => setQuick("off")} onOpen={(i) => { setIdx(i); setQuick("off"); }} filterBtn={filterBtn} onFilter={openFilter} filtered={!!filter}>
+        {filterSheet}
+      </QuickMode>);
+    }
+    return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(shownN, shownTotal)} english={english} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={level} subline={total ? `${shownN} / ${shownTotal}` : undefined} more={more} strip={total ? <Strip current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/> : undefined} rail={<Rail ref={rail} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/>} band={!online ? <><Icon name="wifiOff" size={16}/><span>{w.offlinePractice}</span></> : undefined} left={left} right={right} foot={foot}>
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} rows={moreRows} label={w.more}/>
-      <Picker open={picker} onClose={() => setPicker(false)} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} lang={lang} legend/>
+      {filterSheet}
+      <Picker open={picker} onClose={() => setPicker(false)} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang} legend/>
       <Sheet open={resetOpen} title={w.resetTitle} onClose={() => setResetOpen(false)} actions={<><Button onClick={() => setResetOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.reset(q.id); setLocal({ qid: q.id, chosen: null, retrying: false }); setResetOpen(false); }}>{w.reset}</Button></>}>
         <p>{w.resetBody}</p>
       </Sheet>
-      <Sheet open={restartOpen} title={w.restartTitle(level)} onClose={() => setRestartOpen(false)} actions={<><Button onClick={() => setRestartOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.resetLevel(); setLocal(null); setRestartOpen(false); }}>{w.restart}</Button></>}>
+      <Sheet open={restartOpen} title={w.restartTitle(level)} onClose={() => setRestartOpen(false)} actions={<><Button onClick={() => setRestartOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.resetLevel(); setLocal(null); setFilter(null); setList(null); setRestartOpen(false); }}>{w.restart}</Button></>}>
         <p>{w.restartBody(level, touched)}</p>
       </Sheet>
       <Sheet open={reportOpen} title={w.report} onClose={() => setReportOpen(false)} actions={<><Button onClick={() => setReportOpen(false)}>{w.cancel}</Button><Button kind="primary" icon="send" busy={sending} disabled={!message.trim()} onClick={sendReport}>{w.send}</Button></>}>
@@ -292,7 +378,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     </Shell>);
 }
 type MoreRow = {
-    icon: "flag" | "refresh" | "alert" | "x" | "chat";
+    icon: "flag" | "refresh" | "alert" | "x" | "chat" | "filter" | "bolt";
     tone?: string;
     label: string;
     on: () => void;

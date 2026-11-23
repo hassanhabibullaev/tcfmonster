@@ -8,7 +8,10 @@
 .cp-bar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cp-bar .cbar { height: 12px; }
 .cp-counts { display: flex; justify-content: space-between; gap: 14px; font-weight: 700; }
-.cp-counts > span { display: inline-flex; align-items: center; gap: 5px; }
+.cp-counts > span, .cp-counts > a { display: inline-flex; align-items: center; gap: 5px; }
+
+.cp-count { margin: -4px -8px; padding: 4px 8px; border-radius: var(--radius-pill); text-decoration: none; transition: background var(--duration-quick); }
+.cp-count:hover { background: var(--surface-2); }
 .cp-amber { color: var(--amber); font-weight: 700; }
 .cp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--new); flex: none; }
 .cp-dot.ok { background: var(--ok); }

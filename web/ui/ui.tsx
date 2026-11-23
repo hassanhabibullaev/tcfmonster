@@ -50,6 +50,8 @@ const ICONS: Record<string, ReactNode> = {
     spark: <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/>,
     shuffle: <><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></>,
     stop: <rect x="5" y="5" width="14" height="14" rx="3"/>,
+    filter: <path d="M3 5h18l-7 8v6l-4-2v-4z"/>,
+    bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7z"/>,
     grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
     wifiOff: <><path d="m2 2 20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.7"/><path d="M12.5 10.1A10 10 0 0 1 19 12.9"/><path d="M1.5 9.4A15 15 0 0 1 6 6.6"/><path d="M9.8 5.2A15 15 0 0 1 22.5 9.4"/><path d="M12 20h.01"/></>,
 };

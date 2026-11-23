@@ -72,10 +72,10 @@ function Practice({ section, lang }: {
               <span className="cp-bar">
                 <ColourBar ok={c.green} amber={c.amber} bad={c.red} total={n}/>
                 <span className="cp-counts num small">
-                  <span className="ok-text"><i className="cp-dot ok"/>{c.green}</span>
-                  <span className="cp-amber"><i className="cp-dot amber"/>{c.amber}</span>
-                  <span className="bad-text"><i className="cp-dot bad"/>{c.red}</span>
-                  <span className="muted"><i className="cp-dot new"/>{c.grey}</span>
+                  
+                  {([["green", "ok-text", "ok", c.green], ["amber", "cp-amber", "amber", c.amber], ["red", "bad-text", "bad", c.red], ["grey", "muted", "new", c.grey]] as const).map(([tone, cls, dot, k]) => (k > 0 && k < n
+                    ? <a key={tone} className={`${cls} cp-count`} title={`${w.legend[tone]} · ${k}`} aria-label={`${level} · ${w.legend[tone]} · ${k}`} {...linkProps(`/${section}/practice/${level}?show=${tone}`)}><i className={`cp-dot ${dot}`}/>{k}</a>
+                    : <span key={tone} className={cls}><i className={`cp-dot ${dot}`}/>{k}</span>))}
                 </span>
               </span>
               <span className="cp-open cp-acts">

@@ -191,6 +191,19 @@ p { margin: 0; }
 .changes .release-entry h2 { margin-top: 0; }
 .changes h3 { font-size: 17px; font-weight: 800; margin-top: 10px; }
 .changes ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+
+.changes .rel-date { display: block; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 4px; }
+.changes .release-entry > p:first-of-type { color: var(--ink-muted); }
+.changes h3.kind { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 4px 12px; border-radius: 999px; margin-top: 12px; }
+.changes h3.kind-new { background: var(--sun-soft); }
+.changes h3.kind-fix { background: var(--accent-soft); }
+.changes h3.kind-q { background: var(--ok-soft); }
+.changes h3.kind-new::before { content: "✨"; }
+.changes h3.kind-fix::before { content: "🛠"; }
+.changes h3.kind-q::before { content: "✅"; }
+.changes h3.kind + ul { list-style: none; padding-left: 0; }
+.changes h3.kind + ul li { position: relative; padding-left: 18px; }
+.changes h3.kind + ul li::before { content: "•"; position: absolute; left: 4px; color: var(--ink-muted); }
 @media (max-width: 760px) { .changes .release-entry { padding: 18px 16px; } }
 footer { border-top: 1px solid var(--line); }
 .footer-grid nav a { color: var(--ink); }
