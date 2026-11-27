@@ -152,10 +152,12 @@ export function Expression({ s, tab }: {
 }
 export function Locked() {
     const { t } = useT();
+    const [open, setOpen] = useState(false);
     return (<div className="locked-note" role="status">
       <span className="locked-icon"><Icon name="lock" size={30}/></span>
       <p className="locked-line"><MonsterAI /> {t.lockedUntilKey}</p>
-      <a className="btn primary md" {...linkProps("/profile#key")}>{t.seeInstructions}</a>
+      <Button kind="primary" onClick={() => setOpen(true)}>{t.seeInstructions}</Button>
+      <KeySheet open={open} onClose={() => setOpen(false)}/>
     </div>);
 }
 const WRITING_MIN: Record<TaskNo, number> = { 1: 10, 2: 15, 3: 25 };
@@ -191,8 +193,7 @@ function Practice({ s }: {
             const r = await fetch(`/api/expr/session/${del.id}${del.status === "in_progress" ? "" : "?forget=1"}`, { method: "DELETE", credentials: "same-origin" });
             if (!r.ok)
                 throw new Error(String(r.status));
-            if (del.status !== "in_progress")
-                void dropSessionWork(del.id);
+            void dropSessionWork(del.id);
             setSessions((list) => (list ?? []).filter((x) => x.id !== del.id));
             setDel(null);
         }

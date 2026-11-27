@@ -125,17 +125,17 @@ function Card({ s, stats, target }: {
     const h = useHW();
     const st = stats.sections[s];
     const empty = !hasAnything(s, stats);
-    return (<a className="card ha-card" aria-label={t.sectionNames[s]} data-empty={empty || undefined} {...linkProps(`/${s}`)}>
+    return (<a className="card ha-card" aria-labelledby={`ha-${s}-name`} aria-describedby={`ha-${s}-lvl ha-${s}-stand ha-${s}-foot`} data-empty={empty || undefined} {...linkProps(`/${s}`)}>
       <span className="ha-tile mob-only" aria-hidden="true">{s.toUpperCase()}</span>
       <div className="ha-card-head">
-        <h2><Mark s={s} big iconOnly/>{t.sectionNames[s]}</h2>
+        <h2 id={`ha-${s}-name`}><Mark s={s} big iconOnly/>{t.sectionNames[s]}</h2>
       </div>
       <div className="ha-main">
-        <div className="ha-big"><small>{h.avgLevel}<Info text={h.avgInfo}/></small>{st.n ? <><span className="desk-only">NCLC </span>{Math.max(3, st.current ?? 3)}</> : "—"}</div>
+        <div className="ha-big" id={`ha-${s}-lvl`}><small>{h.avgLevel}<Info text={h.avgInfo}/></small>{st.n ? <><span className="desk-only">NCLC </span>{Math.max(3, st.current ?? 3)}</> : "—"}</div>
         <Spark series={st.series} target={target}/>
       </div>
-      {empty ? <p className="ha-sub ha-notyet">{h.notYet}</p> : <Standing st={st} target={target}/>}
-      <div className="ha-foot"><Line s={s} stats={stats}/></div>
+      <div id={`ha-${s}-stand`} className="ha-stand">{empty ? <p className="ha-sub ha-notyet">{h.notYet}</p> : <Standing st={st} target={target}/>}</div>
+      <div className="ha-foot" id={`ha-${s}-foot`}><Line s={s} stats={stats}/></div>
       <Icon name="chevronRight" size={18} className="ha-chev mob-only"/>
     </a>);
 }

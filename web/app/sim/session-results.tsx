@@ -111,16 +111,11 @@ export function SessionResults({ skill, sessionId, views, summary, selected, pen
         }
     }, [now]);
     useEffect(() => {
-        const onShow = () => {
-            if (document.visibilityState !== "visible" || !onRetry)
-                return;
-            for (const n of selected)
-                if (pending[n] === "failed")
-                    onRetry(n);
-        };
+        const onShow = () => { if (document.visibilityState === "visible")
+            setNow(Date.now()); };
         document.addEventListener("visibilitychange", onShow);
         return () => document.removeEventListener("visibilitychange", onShow);
-    }, [pending, onRetry]);
+    }, []);
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
     async function copyText(text: string) {
@@ -201,8 +196,8 @@ export function SessionResults({ skill, sessionId, views, summary, selected, pen
     const waiting = selected.filter((n) => scoreOf(n) == null);
     const failed = waiting.filter((n) => pending[n] === "failed");
     const single = selected.length === 1;
-    const revealed = allDone;
     const live = !!onRetry;
+    const revealed = allDone || (!live && selected.some((n) => scoreOf(n) != null));
     const marking = live && !revealed && waiting.length > 0 && failed.length === 0;
     const overall = single ? scoreOf(selected[0]) : allDone && summary?.score20 != null ? Math.round(summary.score20) : null;
     const overallNclc = single ? (viewOf(selected[0])?.nclc ?? null) : allDone ? summary?.nclc ?? null : null;
@@ -254,7 +249,7 @@ export function SessionResults({ skill, sessionId, views, summary, selected, pen
             {overall != null ? (<>
                 <span className="n">{overall}</span>
                 <span className="d"> / 20</span>
-              </>) : (<span className="d">{!live ? w.noMarks : failed.length ? w.marksPending : w.marking}</span>)}
+              </>) : (<span className="d">{!live ? (revealed ? w.noOverall : w.noMarks) : failed.length ? w.marksPending : w.marking}</span>)}
           </div>
           <div className="rc-side">
             <div className="rc-nclc" data-level={level?.id ?? "none"}>{w.nclc(overallNclc)}</div>
@@ -286,7 +281,7 @@ export function SessionResults({ skill, sessionId, views, summary, selected, pen
       {!single && (<div className="results-tabs" role="tablist">
           {selected.map((n) => (<button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>
               {w.taskN(n)}
-              <small>{revealed ? `${Math.round(scoreOf(n)!)} / 20` : stateOf(n) === "done" ? w.markedTick : stateOf(n) === "failed" ? w.waitingMark : live ? w.markingShort : "—"}</small>
+              <small>{revealed ? (scoreOf(n) != null ? `${Math.round(scoreOf(n)!)} / 20` : "—") : stateOf(n) === "done" ? w.markedTick : stateOf(n) === "failed" ? w.waitingMark : live ? w.markingShort : "—"}</small>
             </button>))}
         </div>)}
       {current && (<details className="card pad results-prompt" open={promptOpen} onToggle={(e) => setPromptOpen((e.currentTarget as HTMLDetailsElement).open)}>
@@ -320,7 +315,7 @@ export function SessionResults({ skill, sessionId, views, summary, selected, pen
               {!single && live && (<ul className="results-list">
                   {selected.map((n) => (<li key={n}><Chip tone={stateOf(n) === "done" ? "ok" : stateOf(n) === "failed" ? "amber" : "new"} dot>{w.taskState(n, stateOf(n))}</Chip></li>))}
                 </ul>)}
-            </div>) : current && sc.score20 != null ? (<ResultCard compact score20={shownSc.score20!} nclc={shownSc.nclc} rows={[...(shownEv.criteria ?? []).map((c) => ({ name: c.name, score: c.score as number | null })), ...(shownEv.locked ?? []).map((name) => ({ name, score: null }))]} tips={shownEv.tips ?? []} notes={(shownEv.caps ?? []).map((c) => w.capApplied(c))} onReplay={skill === "speaking" ? (answer, atS) => replayMoment(current.turns ?? [], answer, atS) : undefined} lang={lang}/>) : null}
+            </div>) : current && sc.score20 != null ? (<ResultCard compact score20={shownSc.score20!} nclc={shownSc.nclc} rows={[...(shownEv.criteria ?? []).map((c) => ({ name: c.name, score: c.score as number | null })), ...(shownEv.locked ?? []).map((name) => ({ name, score: null }))]} tips={shownEv.tips ?? []} notes={(shownEv.caps ?? []).map((c) => w.capApplied(c))} onReplay={skill === "speaking" ? (answer, atS) => replayMoment(current.turns ?? [], answer, atS) : undefined} lang={lang}/>) : revealed ? <p className="muted">{w.noMarkTask}</p> : null}
           {current && revealed && sc.score20 != null && produced && (<div className="results-mistakes">
               <div className="results-mistakes-head">
                 <h3 className="sim-panel-title">{w.mistakesTitle}</h3>

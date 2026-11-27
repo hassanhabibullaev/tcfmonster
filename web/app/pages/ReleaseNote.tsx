@@ -17,6 +17,13 @@ type Release = {
 };
 const RELEASES: Release[] = [
     {
+        id: "2026-11-27", date: "2026-11-27", forNew: true, party: true,
+        row: {
+            fr: <>Grande mise à jour : des bugs corrigés, vitesse de lecture, <a {...linkProps("/co/exam")}>Entraînement libre</a>, fin de la bêta</>,
+            en: <>A big update: bug fixes, playback speed, <a {...linkProps("/co/exam")}>free practice</a>, out of beta</>,
+        },
+    },
+    {
         id: "2026-11-23", date: "2026-11-23", forNew: true, party: true,
         row: {
             fr: <><a {...linkProps("/co/exam")}>Examen d'écoute n° 44</a>, filtre par couleur et Mode rapide, 4 questions corrigées</>,
@@ -32,7 +39,7 @@ const RELEASES: Release[] = [
     },
     {
         id: "2026-11-12", date: "2026-11-12", forNew: false, party: false,
-        row: { fr: "Messages, 4 bugs corrigés, 4 questions rectifiées, 5 doublons réunis", en: "Messages, 4 bugs fixed, 4 questions corrected, 5 repeats merged" },
+        row: { fr: "Messages, des bugs corrigés, 4 questions corrigées", en: "Messages, bug fixes, 4 questions fixed" },
     },
     {
         id: "2026-11-11", also: ["2026-11-11-2"], date: "2026-11-11", forNew: true, party: true,
@@ -51,12 +58,12 @@ catch {
 const WORDS = {
     fr: {
         tag: "Nouveautés", earlier: "Aussi depuis votre dernière visite", all: "Tout voir", ok: "C'est parti !", got: "Compris",
-        report: "Une erreur dans une question ? « Signaler un problème » sous la question. Autre chose ? Écrivez-nous dans",
+        report: "Une erreur dans une question ? « Signaler un problème » en haut à droite de la question (dans ⋯ sur téléphone). Autre chose ? Écrivez-nous dans",
         reportTail: "ou sur Telegram :", messages: "Messages",
     },
     en: {
         tag: "What's new", earlier: "Also since your last visit", all: "See everything", ok: "Let's go!", got: "Got it",
-        report: "A mistake in a question? « Report a problem » under the question. Anything else? Write to us in",
+        report: "A mistake in a question? « Report a problem » at the top right of the question (in ⋯ on a phone). Anything else? Write to us in",
         reportTail: "or on Telegram:", messages: "Messages",
     },
 };
@@ -91,17 +98,17 @@ const NOV12 = {
     fr: {
         title: "Une messagerie avec nous",
         points: [
-            { icon: "chat", b: "Messages", t: "Écrivez-nous directement dans l'app. Vos signalements sous les questions y arrivent aussi, avec notre réponse.", to: "/messages", go: "Ouvrir" },
-            { icon: "check", b: "4 bugs corrigés", t: "En mode libre, juste ou faux s'affiche dès votre réponse, sans compte à rebours au départ. « Recommencer le niveau » est maintenant dans le niveau. En Tâche 2, l'échange démarre plus sûrement après la préparation." },
-            { icon: "flag", b: "4 questions corrigées et 5 doublons réunis, grâce à vous", t: "Écoute C1 : l'habillage sonore des voitures. Lecture C2 : le téléphone intelligent, l'UNESCO et la lecture publique. Cinq questions d'écoute présentes deux fois à l'entraînement n'en font plus qu'une, votre progression gardée. Chaque signalement a sa réponse dans Messages." },
+            { icon: "chat", b: "Messages", t: "Écrivez-nous directement dans l'app. Vos signalements sur les questions y arrivent aussi, avec notre réponse.", to: "/messages", go: "Ouvrir" },
+            { icon: "check", b: "Bugs corrigés", t: "À l'entraînement, en mode libre, juste ou faux s'affiche dès votre réponse, sans compte à rebours au départ, et « Recommencer le niveau » est maintenant dans le niveau. À l'oral, en Tâche 2, l'échange démarre plus sûrement après la préparation." },
+            { icon: "flag", b: "4 questions corrigées", t: "Grâce à vos signalements, et des questions d'écoute présentes deux fois à l'entraînement n'en font plus qu'une, votre progression gardée. Merci !" },
         ],
     },
     en: {
         title: "Messages with us",
         points: [
-            { icon: "chat", b: "Messages", t: "Write to us right in the app. Your reports under the questions come there too, with our answer.", to: "/messages", go: "Open" },
-            { icon: "check", b: "4 bugs fixed", t: "In free mode, right or wrong shows as soon as you answer, with no countdown at the start. « Start level over » now sits inside the level. In Tâche 2, the exchange starts more reliably after the preparation." },
-            { icon: "flag", b: "4 questions corrected and 5 repeats merged, thanks to you", t: "Listening C1: car sound design. Reading C2: the smartphone, UNESCO and public reading. Five listening questions that were twice in practice are now one each, your progress kept. Every report has its answer in Messages." },
+            { icon: "chat", b: "Messages", t: "Write to us right in the app. Your reports on questions come there too, with our answer.", to: "/messages", go: "Open" },
+            { icon: "check", b: "Bug fixes", t: "In practice, in free mode, right or wrong shows as soon as you answer, with no countdown at the start, and « Start level over » now sits inside the level. In speaking, in Tâche 2, the exchange starts more reliably after the preparation." },
+            { icon: "flag", b: "4 questions fixed", t: "Thanks to your reports, and listening questions that were twice in practice are now one each, your progress kept. Thank you!" },
         ],
     },
 } as const;
@@ -143,6 +150,74 @@ const NOV18 = {
         ],
     },
 } as const;
+const NOV27 = {
+    fr: {
+        title: "Grande mise à jour",
+        groups: [
+            { h: "Bugs corrigés", points: [
+                    { icon: "laptop", b: "Le site ne s'ouvrait plus", t: "Une dizaine d'entre vous nous l'ont écrit, captures à l'appui. Nous avons corrigé les causes trouvées ; si cela vous arrive encore, dites-le-nous." },
+                    { icon: "volume", b: "L'examinatrice parlait trop fort", t: "Sa voix est plus douce, et un curseur de volume est à portée de main." },
+                    { icon: "clock", b: "Examens d'écoute", t: "Les dernières questions manquaient parfois de temps : chaque série a maintenant le temps qu'il lui faut." },
+                    { icon: "check", b: "Et une quarantaine de petits bugs", t: "qui pouvaient vous gêner pendant vos révisions." },
+                ] },
+            { h: "Nouveautés", points: [
+                    { icon: "play", b: "Vitesse de lecture", t: "Ralentissez ou accélérez les enregistrements, de 0,5× à 2×." },
+                    { icon: "co", b: "Entraînement libre", t: "Une série d'examen entière à votre rythme, sans chronomètre, avec transcription, indice et traduction.", to: "/co/exam", go: "Essayer" },
+                ] },
+        ],
+        end: {
+            h: "tcf.monster sort de la bêta",
+            stats: [["85+", "bugs corrigés"], ["45", "questions corrigées"], ["8", "nouveautés"]],
+            t: "Voilà ce que vos retours ont permis depuis le lancement en octobre. Merci ! Et ça continue : signalez les bugs et les erreurs dans les questions, proposez des idées, nous ferons de notre mieux pour les réaliser.",
+        },
+    },
+    en: {
+        title: "A big update",
+        groups: [
+            { h: "Bug fixes", points: [
+                    { icon: "laptop", b: "The site would not open", t: "About ten of you wrote to us, with screenshots. We fixed the causes we found; if it still happens to you, tell us." },
+                    { icon: "volume", b: "The examiner was far too loud", t: "Her voice is softer, and a volume slider is at hand." },
+                    { icon: "clock", b: "Listening exams", t: "The last questions sometimes ran out of time: each series now has the time it needs." },
+                    { icon: "check", b: "And about forty small bugs", t: "that could get in the way while you study." },
+                ] },
+            { h: "New", points: [
+                    { icon: "play", b: "Playback speed", t: "Slow down or speed up recordings, from 0.5× to 2×." },
+                    { icon: "co", b: "Free practice", t: "A whole exam series at your own pace, no timer, with transcript, hint and translation.", to: "/co/exam", go: "Try it" },
+                ] },
+        ],
+        end: {
+            h: "tcf.monster is out of beta",
+            stats: [["85+", "bugs fixed"], ["45", "questions fixed"], ["8", "new features"]],
+            t: "That is what your feedback made possible since the launch in October. Thank you! And it goes on: report bugs and mistakes in questions, suggest ideas, and we will do our best to build them.",
+        },
+    },
+} as const;
+function Nov27Body({ lang, close }: {
+    lang: Lang;
+    close: () => void;
+}) {
+    const w = NOV27[lang];
+    return (<>
+      <h2 id="release-title">{w.title}</h2>
+      {w.groups.map((g) => (<div key={g.h} className="release-group">
+          <h3>{g.h}</h3>
+          <ul className="release-points">
+            {g.points.map((p) => {
+                const link = "to" in p ? linkProps(p.to) : null;
+                return (<li key={p.b}>
+                  <span className="release-point-icon"><Icon name={p.icon} size={18}/></span>
+                  <span><b>{p.b}</b> {p.t}{link && "go" in p && <> <a href={link.href} onClick={(e) => { close(); link.onClick(e); }}>{p.go} →</a></>}</span>
+                </li>);
+            })}
+          </ul>
+        </div>))}
+      <div className="release-end">
+        <h3>{w.end.h}</h3>
+        <div className="release-stats">{w.end.stats.map(([n, l]) => <span key={l}><b>{n}</b>{l}</span>)}</div>
+        <p>{w.end.t}</p>
+      </div>
+    </>);
+}
 const NOV23 = {
     fr: {
         title: "Un nouvel examen d'écoute !",
@@ -202,7 +277,7 @@ function Nov18Body({ lang, close }: {
 const BODIES: Record<string, (p: {
     lang: Lang;
     close: () => void;
-}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body, "2026-11-23": Nov23Body };
+}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body, "2026-11-23": Nov23Body, "2026-11-27": Nov27Body };
 function useConfetti(on: boolean, canvas: React.RefObject<HTMLCanvasElement | null>) {
     useEffect(() => {
         const c = canvas.current;

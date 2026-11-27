@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, BetaTag, Wordmark } from "../../ui/ui.tsx";
+import { Button, Wordmark } from "../../ui/ui.tsx";
 import { replace } from "../../ui/router.ts";
 import { useT, longDate } from "../i18n.ts";
 import { useMe } from "../main.tsx";
@@ -34,7 +34,7 @@ export function Welcome() {
         replace(next && /^\/(?![\/\\])/.test(next) ? next : "/");
     }
     return (<div className="welcome">
-      <div className="welcome-top"><span className="brand"><img className="logo" src="/app-icon.svg" alt="" width="32" height="32"/><Wordmark /><BetaTag lang={lang}/></span><span className="spacer"/><span className="muted">{t.stepOf(step)}</span><LangPill /></div>
+      <div className="welcome-top"><span className="brand"><img className="logo" src="/app-icon.svg" alt="" width="32" height="32"/><Wordmark /></span><span className="spacer"/><span className="muted">{t.stepOf(step)}</span><LangPill /></div>
       <form className="sentence" onSubmit={(e) => { e.preventDefault(); finish(); }}>
         <span>{t.welcome1} </span>
         <span className={`blank${step === 1 ? " now" : ""}`}>

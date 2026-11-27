@@ -1,15 +1,14 @@
-import { cached } from "../../api-cache.ts";
 import { useEffect, useMemo, useState } from "react";
 import { Chip, ColourBar, Button, Empty, Icon, SectionHead, Tabs, SECTION_NAME } from "../../../ui/ui.tsx";
 import { linkProps } from "../../../ui/router.ts";
 import type { Lang } from "../../i18n.ts";
 import { api } from "../../api.ts";
-import { LEVELS, POINTS, EXAM_COUNT, counts, loadLevel, useSection, type Level, type Question } from "./deps.ts";
+import { LEVELS, POINTS, EXAM_COUNT, counts, fixedToRetryCount, loadLevel, useSection, type Level, type Question } from "./deps.ts";
 import { WORDS } from "./words.ts";
 import { levelSize, useIndex } from "./practice.ts";
 import { searchQuestions, type Hit } from "./search.ts";
-import { isRunning, latestScore, EXAMS, type AttemptRow, type CoceSection } from "./shared.ts";
-import { isFresh, localDay } from "../../../../shared/exams.ts";
+import { isLive, isRunning, latestScore, useAttempts, EXAMS, type AttemptRow, type CoceSection } from "./shared.ts";
+import { isFresh, localDay, ORIGINAL_SERIES } from "../../../../shared/exams.ts";
 import type { BankIndex } from "../bank.ts";
 function freshOf(index: BankIndex | null | undefined, section: CoceSection) {
     const day = localDay();
@@ -51,10 +50,14 @@ function Practice({ section, lang }: {
 }) {
     const w = WORDS[lang];
     const { levels } = useSection(section);
-    const index = useIndex();
+    const [tries, setTries] = useState(0);
+    const index = useIndex(tries);
     const fresh = freshOf(index, section);
     if (!levels || index === undefined) {
         return <div className="cp-levels" aria-busy="true">{LEVELS.map((l) => <div key={l} className="skeleton cp-skel-row"/>)}</div>;
+    }
+    if (index === null) {
+        return <Empty icon={section} title={w.failed}><Button size="sm" icon="refresh" onClick={() => setTries((n) => n + 1)}>{w.retry}</Button></Empty>;
     }
     return (<>
       <Search section={section} lang={lang}/>
@@ -62,12 +65,13 @@ function Practice({ section, lang }: {
         {LEVELS.map((level) => {
             const n = levelSize(index, section, level);
             const c = counts(levels[level], n);
+            const fixed = fixedToRetryCount(levels[level], section, level);
             return (<li key={level} className="card cp-level">
               <span className="cp-level-name" data-fresh={fresh.levels[level] ? "" : undefined}>{level}</span>
               <span className="cp-level-meta">
-                <strong className="desk-only">{w.questions(n)}{!!fresh.levels[level] && <span className="cp-level-new">{w.addedN(fresh.levels[level]!)}</span>}</strong>
+                <strong className="desk-only">{w.questions(n)}{!!fresh.levels[level] && <span className="cp-level-new">{w.addedN(fresh.levels[level]!)}</span>}{fixed > 0 && <span className="cp-level-fixed">{w.fixedN(fixed)}</span>}</strong>
                 <span className="muted small desk-only">{w.levelWorth(POINTS[level], EXAM_COUNT[level], POINTS[level] * EXAM_COUNT[level])}</span>
-                <span className="cp-level-m mob-only num"><span>{w.seenOf(c.green + c.amber + c.red, n)}</span>{!!fresh.levels[level] && <span className="cp-level-new" title={w.addedN(fresh.levels[level]!)} aria-label={w.addedN(fresh.levels[level]!)}>+{fresh.levels[level]}</span>}<span>{w.pts(POINTS[level])}</span></span>
+                <span className="cp-level-m mob-only num"><span>{w.seenOf(c.green + c.amber + c.red, n)}</span>{!!fresh.levels[level] && <span className="cp-level-new" title={w.addedN(fresh.levels[level]!)} aria-label={w.addedN(fresh.levels[level]!)}>+{fresh.levels[level]}</span>}{fixed > 0 && <span className="cp-level-fixed" title={w.fixedN(fixed)} aria-label={w.fixedN(fixed)}>↻{fixed}</span>}<span>{w.pts(POINTS[level])}</span></span>
               </span>
               <span className="cp-bar">
                 <ColourBar ok={c.green} amber={c.amber} bad={c.red} total={n}/>
@@ -136,16 +140,8 @@ function Exams({ section, lang }: {
     lang: Lang;
 }) {
     const w = WORDS[lang];
-    const [rows, setRows] = useState<AttemptRow[] | null | undefined>(undefined);
     const [tries, setTries] = useState(0);
-    useEffect(() => {
-        let live = true;
-        setRows(undefined);
-        cached<{
-            attempts: AttemptRow[];
-        }>(`/attempts?section=${section}`).then((d) => live && setRows(d.attempts ?? [])).catch(() => live && setRows(null));
-        return () => { live = false; };
-    }, [section, tries]);
+    const { rows, running: live, loaded } = useAttempts(section, tries);
     const byExam = useMemo(() => {
         const m = new Map<number, AttemptRow[]>();
         for (const a of rows ?? []) {
@@ -159,14 +155,23 @@ function Exams({ section, lang }: {
     }, [rows, section]);
     const index = useIndex();
     const fresh = freshOf(index, section);
-    const runningExam = (rows ?? []).find(isRunning)?.exam ?? null;
+    const runningExam = (rows ?? []).find((a) => isLive(a, live, loaded))?.exam ?? null;
     const order = useMemo(() => { const all = Array.from({ length: EXAMS[section] }, (_, i) => i + 1); return runningExam ? [runningExam, ...all.filter((n) => n !== runningExam)] : all; }, [runningExam, section]);
+    const groups = [
+        { key: "original", title: w.seriesOriginal, note: null, list: order.filter((n) => n <= ORIGINAL_SERIES) },
+        { key: "extra", title: w.seriesExtra, note: w.seriesExtraNote, list: order.filter((n) => n > ORIGINAL_SERIES) },
+    ].filter((g) => g.list.length);
     return (<>
-      {rows === undefined ? (<div className="cp-exams" aria-busy="true">{Array.from({ length: 10 }, (_, i) => <div key={i} className="skeleton cp-skel-card"/>)}</div>) : rows === null ? (<Empty icon={section} title={w.failed}><Button size="sm" icon="refresh" onClick={() => setTries((n) => n + 1)}>{w.retry}</Button></Empty>) : (<ul className="cp-exams">
-          {order.map((n) => {
+      {rows === undefined ? (<div className="cp-exams" aria-busy="true">{Array.from({ length: 10 }, (_, i) => <div key={i} className="skeleton cp-skel-card"/>)}</div>) : rows === null ? (<Empty icon={section} title={w.failed}><Button size="sm" icon="refresh" onClick={() => setTries((n) => n + 1)}>{w.retry}</Button></Empty>) : (groups.map((g) => (<section key={g.key} className="cp-series" aria-labelledby={`cp-series-${g.key}`}>
+          <header className="cp-series-head">
+            <h2 id={`cp-series-${g.key}`}>{g.title}<span className="cp-series-n num">{g.list.length}</span></h2>
+            {g.note && <p className="cp-series-note"><Icon name="info" size={14}/>{g.note}</p>}
+          </header>
+        <ul className="cp-exams">
+          {g.list.map((n) => {
                 const list = byExam.get(n) ?? [];
                 const running = n === runningExam;
-                const done = list.some((a) => !isRunning(a));
+                const done = list.some((a) => !isLive(a, live, loaded) && !isRunning(a));
                 const s = latestScore(list);
                 const band = s ? (s.nclc != null && s.nclc >= 7 ? "ok" : s.nclc != null && s.nclc >= 5 ? "amber" : "low") : undefined;
                 return (<li key={n}>
@@ -182,7 +187,8 @@ function Exams({ section, lang }: {
                 </a>
               </li>);
             })}
-        </ul>)}
+        </ul>
+        </section>)))}
     </>);
 }
 export function Nclc({ n, lang }: {

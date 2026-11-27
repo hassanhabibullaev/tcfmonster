@@ -5,13 +5,14 @@ import { useRecorder, type StopResult } from "./use-recorder";
 import { Station, useLeaveGuard } from "./station";
 import { SessionResults, type TaskView } from "./session-results";
 import { Interviewer, type Mood } from "./interviewer";
-import { LiveExaminer, type LiveHandlers } from "./live-examiner";
+import { BusyError, LiveExaminer, examinerVolume, type LiveHandlers } from "./live-examiner";
 import { OutputLevel } from "./output-level";
 import { finishTask } from "./analysis";
 import { BusyOverlay } from "./busy-overlay";
 import { LISTENING_TIMEOUT_MS, explainFailure, type Failure } from "./scoring-error";
 import { keepClip, newClipId } from "./clips";
-import { applyLog, loadSession, type LogItem } from "./work";
+import { applyLog, askToKeepData, dropSessionWork, loadSession, type LogItem } from "./work";
+import { inAppBrowser } from "./in-app";
 import { askedHere } from "./browser-score";
 import { StopDialog } from "./stop-dialog";
 import { Hallway } from "./hallway";
@@ -81,7 +82,16 @@ export type OralRunnerProps = {
 export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExit, mock }: OralRunnerProps) {
     const w = useSimWords(lang);
     const pKey = `tcfm-progress-${s.sessionId}`;
-    const [hall, setHall] = useState(kind === "exam" && !mock);
+    const [hall, setHall] = useState(() => {
+        if (kind !== "exam" || mock)
+            return false;
+        try {
+            return localStorage.getItem(pKey) == null;
+        }
+        catch {
+            return true;
+        }
+    });
     useEffect(() => { mock?.onReady(); }, [mock]);
     const [idx, setIdx] = useState(0);
     const [phase, setPhase] = useState<Phase>("preparing");
@@ -92,6 +102,8 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
     const [summary, setSummary] = useState<SessionSummary | null>(null);
     const [notes, setNotes] = useState("");
     const [micError, setMicError] = useState<string | null>(null);
+    const [inApp, setInApp] = useState(false);
+    const [noSpace, setNoSpace] = useState(false);
     const [elsewhere, setElsewhere] = useState(false);
     const [started, setStarted] = useState(false);
     const [trouble, setTrouble] = useState<{
@@ -120,6 +132,7 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
     const [pressing, setPressing] = useState(false);
     const [rtRecording, setRtRecording] = useState(false);
     const [questionOpen, setQuestionOpen] = useState(false);
+    const [volume, setVolume] = useState(examinerVolume);
     const [sitOpen, setSitOpen] = useState(false);
     const pendingRef = useRef(pending);
     pendingRef.current = pending;
@@ -174,7 +187,8 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
         rtP: null as Promise<LiveExaminer | null> | null,
         prepFresh: false,
         prepOld: null as LiveExaminer | null,
-        rtFail: null as string | null,
+        rtErr: null as unknown,
+        inAppTried: false,
         nextTaskIdx: -1,
         nextPlanP: null as Promise<Plan> | null,
         rtNextP: null as Promise<LiveExaminer | null> | null,
@@ -202,6 +216,7 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             href: string;
         };
         auto?: boolean;
+        waitS?: number;
     } = {}) {
         const t = troubleRef.current;
         if (t.timer)
@@ -212,7 +227,7 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             setTrouble({ message, final: true, retryAt: null, retry, quit, link: opts.link });
             return;
         }
-        const wait = auto ? TROUBLE_WAITS[t.attempts] : null;
+        const wait = auto ? opts.waitS ?? TROUBLE_WAITS[t.attempts] : null;
         setTrouble({ message, final: false, retryAt: wait ? Date.now() + wait * 1000 : null, retry, quit, link: opts.link });
         if (wait)
             t.timer = setTimeout(() => { t.attempts += 1; t.timer = null; setTrouble(null); retry(); }, wait * 1000);
@@ -225,6 +240,26 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
     }, [trouble?.retryAt]);
     useEffect(() => () => { if (troubleRef.current.timer)
         clearTimeout(troubleRef.current.timer); }, []);
+    function keyBlock(retry: () => void, quit: () => void, busyToo = true): boolean {
+        const e = R.current.rtErr;
+        const profile = { label: w.openProfile, href: "/profile#key" };
+        const code = (e as {
+            code?: string;
+        } | null)?.code;
+        if (code === "unauthorized")
+            raiseTrouble(w.troubleKey, retry, quit, { link: profile, auto: false });
+        else if (code === "no_key")
+            raiseTrouble(w.troubleNoKey, retry, quit, { link: profile, auto: false });
+        else if (code === "rate_limited")
+            raiseTrouble(w.troubleQuota(Math.max(1, Math.round((Number((e as {
+                retryInS?: number;
+            }).retryInS) || 60) / 60))), retry, quit, { link: profile, auto: false });
+        else if (busyToo && e instanceof BusyError)
+            raiseTrouble(w.troubleBusy(Math.max(1, Math.round(e.retryInS / 60))), retry, quit, { waitS: Math.max(30, e.retryInS) });
+        else
+            return false;
+        return true;
+    }
     useEffect(() => {
         R.current.micMode = micMode;
         R.current.rt?.setMode(micMode);
@@ -556,8 +591,14 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
         if (R.current.disposed)
             return;
         R.current.taskIdx = first;
+        askToKeepData();
+        if (inAppBrowser() && !R.current.inAppTried) {
+            setInApp(true);
+            setPhaseBoth("idle");
+            return;
+        }
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-            setMicError(w.noRecorder);
+            setMicError(inAppBrowser() ? w.inAppBrowser : w.noRecorder);
             setPhaseBoth("idle");
             return;
         }
@@ -570,7 +611,7 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             await rec.stop();
         }
         catch {
-            setMicError(w.micMissing);
+            setMicError(inAppBrowser() ? w.inAppBrowser : w.micMissing);
             setPhaseBoth("idle");
             void rtP.then((x) => x?.close());
             return;
@@ -607,10 +648,15 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             return;
         st.plan = plan;
         st.rt = null;
-        st.rtFail = null;
         st.rtP = preparedRt ?? rtConnect({}, t.taskNo);
-        if (!openingP)
-            await Promise.race([st.rtP, new Promise((r) => setTimeout(r, 9000))]);
+        if (!openingP) {
+            const got = await Promise.race([st.rtP, new Promise<undefined>((r) => setTimeout(() => r(undefined), 9000))]);
+            if (got === null && !st.disposed && run === st.runId && keyBlock(() => { clearTrouble(); void runTask(i); }, () => void abandon(), false)) {
+                st.rtP = null;
+                setPhaseBoth("idle");
+                return;
+            }
+        }
         await interP;
         if (st.stopRequested || run !== st.runId)
             return;
@@ -690,9 +736,10 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
                 return null;
             }
             R.current.all.add(ex);
+            R.current.rtErr = null;
             return ex;
         }, (e) => {
-            R.current.rtFail = e instanceof Error ? e.message : String(e);
+            R.current.rtErr = e;
             return null;
         });
     }
@@ -722,7 +769,9 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             return;
         }
         if (!rt) {
-            raiseTrouble(w.troubleCut, () => void tryRecover(), () => (R.current.spoke || R.current.seq > 0 ? stopHere() : void abandon()));
+            const quit = () => (R.current.spoke || R.current.seq > 0 ? stopHere() : void abandon());
+            if (!keyBlock(() => void tryRecover(), quit))
+                raiseTrouble(w.troubleCut, () => void tryRecover(), quit);
             return;
         }
         st.rt = rt;
@@ -782,7 +831,8 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             return;
         }
         if (!rt) {
-            raiseTrouble(w.troubleLive, retryLive, () => void abandon());
+            if (!keyBlock(retryLive, () => void abandon()))
+                raiseTrouble(w.troubleLive, retryLive, () => void abandon());
             return;
         }
         clearTrouble();
@@ -1032,7 +1082,9 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
         const item = { taskNo: answer.taskNo, clipId: answer.clipId, register: true, durationS: res.durationS, elapsedS: elapsed() };
         const p = keepClip({ clipId: answer.clipId, sessionId: s.sessionId, taskNo: answer.taskNo, blob: res.blob, durationS: res.durationS })
             .catch(() => null)
-            .then(() => {
+            .then((kept) => {
+            if (kept === "full")
+                setNoSpace(true);
             logLater(item);
             if (answer.text)
                 logLater({ taskNo: answer.taskNo, clipId: answer.clipId, candidateText: answer.text });
@@ -1202,8 +1254,10 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
         try {
             if (keep)
                 await fetch(`/api/expr/session/${s.sessionId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "abandoned" }) });
-            else
+            else {
                 await fetch(`/api/expr/session/${s.sessionId}`, { method: "DELETE" });
+                await dropSessionWork(s.sessionId).catch(() => { });
+            }
         }
         catch { }
         try {
@@ -1227,7 +1281,8 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             if (e.metaKey || e.ctrlKey || e.altKey)
                 return;
             const t = e.target as HTMLElement | null;
-            if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))
+            const slider = t?.tagName === "INPUT" && (t as HTMLInputElement).type === "range";
+            if (t && ((t.tagName === "INPUT" && !slider) || t.tagName === "TEXTAREA" || t.isContentEditable))
                 return;
             if (document.querySelector("dialog[open]"))
                 return;
@@ -1289,7 +1344,10 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
                   {[4, 3, 2, 1, 0, 1, 2, 3, 4].map((age, i) => <span key={i} style={{ "--lvl": lvlHist[age] } as CSSProperties}/>)}
                 </div>)}
             </div>
-            <span />
+            <label className="eo-volume" title={w.examinerVolume}>
+              <Icon name={volume === 0 ? "mute" : "volume"} size={18}/>
+              <input type="range" min={0} max={1} step={0.05} value={volume} aria-label={w.examinerVolume} onChange={(e) => { const v = Number(e.target.value); setVolume(v); LiveExaminer.setVolume(v); }}/>
+            </label>
           </div>}>
         <div className="room-body eo-room" data-side={side}>
           <aside className="eo-side" aria-hidden={!side}>
@@ -1314,7 +1372,8 @@ export function OralRunner({ session: s, startedAtMs, kind, micMode, lang, onExi
             <Interviewer speaking={speaking} listening={phase === "listening" && !pondering} pondering={!speaking && (pondering || phase === "examiner" || phase === "intro" || phase === "stopping")} thinking={phase === "prep" || phase === "connecting" || phase === "preparing"} mood={mood} level={() => voice.current?.get() ?? null} lang={lang}/>
             <span className="eo-status mob-only" data-on={phase === "listening" || speaking || undefined}><i aria-hidden="true"/>{speaking ? w.statusSpeaking : phase === "listening" ? w.statusListening : phase === "prep" ? w.statusPrep : w.statusThinking}</span>
             <p className="eo-caption">{caption ?? ""}</p>
-            {elsewhere ? (<Trouble message={w.elsewhere} onQuit={() => replace("/")} lang={lang}/>) : micError ? (<Trouble message={micError === w.noRecorder ? micError : w.troubleMic} onQuit={() => void abandon()} onRetry={micError === w.noRecorder ? undefined : () => { setMicError(null); void startFrom(R.current.taskIdx); }} lang={lang}/>) : trouble ? (<Trouble message={trouble.message} final={trouble.final} retryIn={retryIn} onRetry={onRetryNow} onQuit={trouble.quit} link={trouble.link} lang={lang}/>) : null}
+            {noSpace && <p className="sim-band amber" role="alert">{w.clipNoSpace}</p>}
+            {elsewhere ? (<Trouble message={w.elsewhere} onQuit={() => replace("/")} lang={lang}/>) : inApp ? (<Trouble message={w.inAppBrowser} onQuit={() => void abandon()} retryLabel={w.tryAnyway} onRetry={() => { R.current.inAppTried = true; setInApp(false); void startFrom(R.current.taskIdx); }} lang={lang}/>) : micError ? (<Trouble message={micError === w.noRecorder || micError === w.inAppBrowser ? micError : w.troubleMic} onQuit={() => void abandon()} onRetry={micError === w.noRecorder ? undefined : () => { setMicError(null); void startFrom(R.current.taskIdx); }} lang={lang}/>) : trouble ? (<Trouble message={trouble.message} final={trouble.final} retryIn={retryIn} onRetry={onRetryNow} onQuit={trouble.quit} link={trouble.link} lang={lang}/>) : null}
           </section>
         </div>
       </Station>

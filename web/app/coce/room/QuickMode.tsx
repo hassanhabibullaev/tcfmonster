@@ -11,10 +11,12 @@ import { Options } from "./Options.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { playAnswerTone } from "./sound.ts";
 import { useRoomWords } from "./words.ts";
+import { ReportButton } from "./Report.tsx";
 const CHUNK = 20;
 export type QuickModeProps = {
     section: Section;
     level: Level;
+    label?: string;
     lang: Lang;
     questions: Question[];
     list: number[];
@@ -35,7 +37,7 @@ export function spokenQuestion(transcript: string | null): string | null {
     const last = lines[lines.length - 1];
     return last && last.endsWith("?") ? last : null;
 }
-export function QuickMode({ section, level, lang, questions, list, state, onAnswer, onBack, onStandard, onOpen, filterBtn, onFilter, filtered, children }: QuickModeProps) {
+export function QuickMode({ section, level, label, lang, questions, list, state, onAnswer, onBack, onStandard, onOpen, filterBtn, onFilter, filtered, children }: QuickModeProps) {
     const w = useRoomWords(lang);
     const [shown, setShown] = useState(CHUNK);
     const [picked, setPicked] = useState<Record<string, Key>>({});
@@ -68,7 +70,7 @@ export function QuickMode({ section, level, lang, questions, list, state, onAnsw
           <BackLink onClick={onBack} label={w.back} word={false}/>
           <div className="cr-title-block">
             <h1 className="cr-title sim-caps">
-              <span className="desk-only cr-title-text">{w[section]} · {level}</span>
+              <span className="desk-only cr-title-text">{w[section]} · {label ?? level}</span>
               <span className="mob-only cr-title-code num"><b><Icon name={section} size={16}/>{section.toUpperCase()}</b></span>
             </h1>
           </div>
@@ -122,6 +124,7 @@ function Card({ q, n, section, lang, colour, chosen, onPick, playing, onPlay, on
         <button type="button" className="cq-link" aria-expanded={open === "text"} disabled={!hasText} onClick={() => toggle("text")}>{co ? w.transcript : w.fullText}<Icon name="chevronDown" size={14} className={open === "text" ? "flipy" : ""}/></button>
         <button type="button" className="cq-link" aria-expanded={open === "hint"} disabled={!q.hint} onClick={() => toggle("hint")}>{w.hint}<Icon name="chevronDown" size={14} className={open === "hint" ? "flipy" : ""}/></button>
         <button type="button" className="cq-link cq-open" onClick={onOpen}>{w.openQuestion}<Icon name="arrowRight" size={14}/></button>
+        <ReportButton q={q} lang={lang} className="cq-report"/>
       </div>
       {open === "text" && (co
             ? <div className="cq-reveal"><Transcript text={q.transcript} textEn={null} words={playing ? q.words : null} segments={playing ? q.segments : null} english={false} lang={lang} player={player}/></div>

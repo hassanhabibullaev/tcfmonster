@@ -5,15 +5,22 @@ import { useT, longDate } from "../i18n.ts";
 import { loadSession } from "../sim/work.ts";
 import { publicPrompt, safeJson, tachesOf, type Section, type StoredSession } from "../expr.ts";
 import { SessionResults } from "../sim/index.ts";
+import { useSimWords } from "../sim/words.ts";
 export function Result({ s, id }: {
     s: Section;
     id: string;
 }) {
     const { t, lang } = useT();
-    const [d, setD] = useState<StoredSession | null | undefined>(undefined);
-    useEffect(() => { loadSession(id).then(setD).catch(() => setD(null)); }, [id]);
+    const sw = useSimWords(lang);
+    const [d, setD] = useState<StoredSession | null | "failed" | undefined>(undefined);
+    const [attempt, setAttempt] = useState(0);
+    useEffect(() => { loadSession(id).then(setD).catch((e) => setD((e as {
+        status?: number;
+    }).status === 404 ? null : "failed")); }, [id, attempt]);
     if (d === undefined)
         return <div className="skeleton tall"/>;
+    if (d === "failed")
+        return <div className="section-page"><Empty icon={s} title={sw.loadFailed}><Button size="sm" kind="quiet" onClick={() => go(`/${s}`)}>{t.sectionNames[s]}</Button><Button size="sm" kind="primary" onClick={() => { setD(undefined); setAttempt((n) => n + 1); }}>{sw.retry}</Button></Empty></div>;
     if (d === null)
         return <div className="section-page"><Empty icon={s} title={t.roomNotFound}><Button size="sm" onClick={() => go(`/${s}`)}>{t.sectionNames[s]}</Button></Empty></div>;
     const taches = tachesOf(d.session.taches);

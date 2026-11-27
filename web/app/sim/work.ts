@@ -1,6 +1,7 @@
 import { api } from "../api.ts";
 import type { StoredSession } from "../expr.ts";
 import type { Turn } from "./types";
+import { dropSessionClips } from "./clips";
 export type Work = {
     id: string;
     sessionId: string;
@@ -83,11 +84,12 @@ export async function workOfSession(sessionId: string): Promise<Work[]> {
 export async function dropSessionWork(sessionId: string): Promise<void> {
     for (const w of await workOfSession(sessionId))
         await run("readwrite", (s) => s.delete(w.id));
+    await dropSessionClips(sessionId).catch(() => { });
     try {
         const gone: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (k && (k.startsWith(`tcfm-draft-${sessionId}-`) || k === `tcfm-progress-${sessionId}`))
+            if (k && (k.startsWith(`tcfm-draft-${sessionId}-`) || k === `tcfm-progress-${sessionId}` || k === `tcfm-spent-${sessionId}` || k === `tcfm-untimed-${sessionId}`))
                 gone.push(k);
         }
         for (const k of gone)
@@ -101,6 +103,24 @@ export async function dropAllWork(): Promise<void> {
     const keys = (await run("readonly", (s) => s.index("owner").getAllKeys(owner))) as IDBValidKey[] | null;
     for (const k of keys ?? [])
         await run("readwrite", (s) => s.delete(k));
+}
+let keepAsked = false;
+export function askToKeepData(): void {
+    if (keepAsked)
+        return;
+    keepAsked = true;
+    try {
+        const st = (navigator as Navigator & {
+            storage?: {
+                persist?: () => Promise<boolean>;
+                persisted?: () => Promise<boolean>;
+            };
+        }).storage;
+        if (!st?.persist)
+            return;
+        void (st.persisted?.() ?? Promise.resolve(false)).then((yes) => (yes ? true : st.persist!())).catch(() => false);
+    }
+    catch { }
 }
 export type LogItem = {
     taskNo?: number;

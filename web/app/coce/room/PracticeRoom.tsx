@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Chip, Icon, Sheet } from "../../../ui/ui.tsx";
 import { isFresh, localDay } from "../../../../shared/exams.ts";
 import type { Lang } from "../../i18n.ts";
-import type { Level } from "../../../../shared/progress.ts";
-import { loadLevel, type Key, type Question, type Section } from "../bank.ts";
-import { useLevel, useSection } from "../store.ts";
+import { LEVELS, type Level } from "../../../../shared/progress.ts";
+import { loadLevel, loadSeries, numberOf, type Key, type Question, type Section } from "../bank.ts";
+import { fixedToRetry, useLevel, useSection, useSeries } from "../store.ts";
 import { Shell, Switch, type Progress } from "./Shell.tsx";
 import { Player, type PlayerHandle } from "./Player.tsx";
 import { Transcript } from "./Transcript.tsx";
@@ -43,6 +43,7 @@ export type PracticeRoomProps = {
     onSettings?: (help: Help) => void;
     start?: number | null;
     show?: Tone[] | null;
+    series?: number | null;
 };
 export type Tone = "grey" | "green" | "red" | "amber";
 export const TONES: Tone[] = ["grey", "green", "red", "amber"];
@@ -51,13 +52,15 @@ type Local = {
     chosen: Key | null;
     retrying: boolean;
 };
-export function PracticeRoom({ section, level, lang, onExit, settings, onSettings, start: startAt, show }: PracticeRoomProps) {
+export function PracticeRoom({ section, level, lang, onExit, settings, onSettings, start: startAt, show, series = null }: PracticeRoomProps) {
     const w = useRoomWords(lang);
-    const store = useLevel(section, level);
     const loaded = useSection(section).levels !== null;
     const online = useOnline();
     const phone = usePhone();
     const [questions, setQuestions] = useState<Question[] | null | "failed">(null);
+    const levelStore = useLevel(section, level);
+    const seriesStore = useSeries(section, series ?? 0, series && Array.isArray(questions) ? questions : null);
+    const store = series ? seriesStore : levelStore;
     const [tries, setTries] = useState(0);
     const [idx, setIdx] = useState<number | null>(null);
     const [local, setLocal] = useState<Local | null>(null);
@@ -83,20 +86,21 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     useEffect(() => {
         let alive = true;
         setQuestions(null);
-        loadLevel(section, level).then((qs) => { if (alive)
+        (series ? loadSeries(section, series) : loadLevel(section, level)).then((qs) => { if (alive)
             setQuestions(qs); }).catch(() => { if (alive)
             setQuestions("failed"); });
         return () => { alive = false; };
-    }, [section, level, tries]);
+    }, [section, level, series, tries]);
     useEffect(() => {
         let alive = true;
         setReported(new Set());
-        cached<{
+        Promise.all((series ? LEVELS : [level]).map((l) => cached<{
             ids: string[];
-        }>(`/disputes?section=${section}&level=${level}`, 24 * 3600000).then((r) => { if (alive)
-            setReported(new Set(r.ids)); }).catch(() => { });
+        }>(`/disputes?section=${section}&level=${l}`, 24 * 3600000).then((r) => r.ids, () => [] as string[])))
+            .then((all) => { if (alive)
+            setReported(new Set(all.flat())); });
         return () => { alive = false; };
-    }, [section, level]);
+    }, [section, level, series]);
     const qs = questions && questions !== "failed" ? questions : null;
     useEffect(() => {
         if (!qs || !loaded || idx !== null)
@@ -205,7 +209,8 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
             return;
         setSending(true);
         try {
-            await api("/disputes", { section, level, questionId: q.id, n, message: message.trim() });
+            const at = series ? { level: q.level, n: Math.max(1, numberOf(await loadLevel(section, q.level), q.id)) } : { level, n };
+            await api("/disputes", { section, ...at, questionId: q.id, message: message.trim() });
             setReported((s) => new Set(s).add(q.id));
             setReportOpen(false);
             say(w.reportSent);
@@ -251,7 +256,8 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
         }
         return c;
     }, [all, list, qs, store.state]);
-    const title = useMemo(() => <span className="cr-title-text">{w[section]} · {level}</span>, [section, level, w]);
+    const where = series ? w.seriesN(series) : level;
+    const title = useMemo(() => <span className="cr-title-text">{w[section]} · {where}{series ? ` · ${w.freePractice}` : ""}</span>, [section, where, series, w]);
     const progress = (nn: number, tt: number): Progress => ({
         n: nn, total: tt, parts,
         onOpen: () => (phone ? setPicker(true) : rail.current?.focus()),
@@ -296,6 +302,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     const right = (<>
       <div className="cr-stem">
         {isFresh(q.added, localDay()) && <span className="cr-added"><Chip tone="fresh">{w.added}</Chip></span>}
+        {fixedToRetry(store.state, section, series ? q.level : level, q.id) && <p className="cr-fixed" role="note">{w.fixedRetry}</p>}
         <p><span lang="fr">{q.stem}</span>{english && q.stemEn && <span className="cr-en" lang="en">{q.stemEn}</span>}</p>
       </div>
       <Options options={q.options} chosen={chosen} answer={q.answer} reveal={answered} disabled={answered} english={english} lang={lang} onPick={pick}/>
@@ -318,11 +325,12 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
       </Button>
     </>);
     const touched = all.green + all.amber + all.red;
+    const restartWord = series ? w.restartSeries : w.restart;
     const filterBtn = (<Button size="sm" kind="quiet" icon="filter" className="cr-filter desk-only" aria-haspopup="dialog" aria-pressed={!!filter} onClick={openFilter}>
       {w.filter}{filter && <span className="cr-filter-dots" aria-hidden="true">{TONES.filter((t) => filter.includes(t)).map((t) => <i key={t} className="cr-pick cr-pick-dot" data-tone={t}/>)}</span>}
     </Button>);
     const more = (<>
-    {touched > 0 && <Button size="sm" kind="quiet" icon="refresh" className="cr-restart desk-only" title={w.restart} aria-label={w.restart} onClick={() => setRestartOpen(true)}><span className="cr-wide">{w.restart}</span></Button>}
+    {touched > 0 && <Button size="sm" kind="quiet" icon="refresh" className="cr-restart desk-only" title={restartWord} aria-label={restartWord} onClick={() => setRestartOpen(true)}><span className="cr-wide">{restartWord}</span></Button>}
     {filterBtn}
     <Button size="sm" kind="quiet" icon="bolt" className="cr-quick desk-only" onClick={openQuick}>{w.quick}</Button>
     
@@ -341,7 +349,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     moreRows.push({ icon: "alert", tone: "bad", label: reported.has(q.id) ? `${w.report} · ${w.reported}` : w.report, on: openReport });
     moreRows.unshift({ icon: "filter", label: filter ? `${w.filter} · ${filter.map((t) => w.legend[t]).join(", ")}` : w.filter, on: openFilter }, { icon: "bolt", label: w.quick, on: openQuick });
     if (touched > 0)
-        moreRows.push({ icon: "refresh", tone: "bad", label: w.restart, on: () => setRestartOpen(true) });
+        moreRows.push({ icon: "refresh", tone: "bad", label: restartWord, on: () => setRestartOpen(true) });
     const grey = total - all.green - all.amber - all.red;
     const countOf = (t: Tone) => (t === "grey" ? grey : all[t]);
     const filterSheet = (<Sheet open={filterOpen} title={w.filterTitle} onClose={() => setFilterOpen(false)} actions={<><Button onClick={() => applyFilter([])}>{w.filterAll}</Button><Button kind="primary" disabled={!draft.some((t) => countOf(t) > 0)} onClick={() => applyFilter(draft)}>{w.filterApply}</Button></>}>
@@ -357,22 +365,22 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
     const shownN = list ? Math.max(1, at + 1) : n;
     const shownTotal = list ? list.length : total;
     if (quick === "on") {
-        return (<QuickMode section={section} level={level} lang={lang} questions={qs!} list={list ?? qs!.map((_, i) => i)} state={store.state} onAnswer={store.answer} onBack={onExit} onStandard={() => setQuick("off")} onOpen={(i) => { setIdx(i); setQuick("off"); }} filterBtn={filterBtn} onFilter={openFilter} filtered={!!filter}>
+        return (<QuickMode section={section} level={level} label={where} lang={lang} questions={qs!} list={list ?? qs!.map((_, i) => i)} state={store.state} onAnswer={store.answer} onBack={onExit} onStandard={() => setQuick("off")} onOpen={(i) => { setIdx(i); setQuick("off"); }} filterBtn={filterBtn} onFilter={openFilter} filtered={!!filter}>
         {filterSheet}
       </QuickMode>);
     }
-    return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(shownN, shownTotal)} english={english} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={level} subline={total ? `${shownN} / ${shownTotal}` : undefined} more={more} strip={total ? <Strip current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/> : undefined} rail={<Rail ref={rail} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/>} band={!online ? <><Icon name="wifiOff" size={16}/><span>{w.offlinePractice}</span></> : undefined} left={left} right={right} foot={foot}>
+    return (<Shell mode="practice" section={section} lang={lang} onBack={onExit} backLabel={w.back} title={title} progress={progress(shownN, shownTotal)} page={q?.id} english={english} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={series ? w.seriesShort(series) : level} subline={total ? `${shownN} / ${shownTotal}` : undefined} more={more} strip={total ? <Strip current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/> : undefined} rail={<Rail ref={rail} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang}/>} band={!online ? <><Icon name="wifiOff" size={16}/><span>{w.offlinePractice}</span></> : undefined} left={left} right={right} foot={foot}>
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} rows={moreRows} label={w.more}/>
       {filterSheet}
       <Picker open={picker} onClose={() => setPicker(false)} current={n} total={total} tone={tone} fresh={fresh} onPick={(k) => go(k - 1)} only={only} lang={lang} legend/>
       <Sheet open={resetOpen} title={w.resetTitle} onClose={() => setResetOpen(false)} actions={<><Button onClick={() => setResetOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.reset(q.id); setLocal({ qid: q.id, chosen: null, retrying: false }); setResetOpen(false); }}>{w.reset}</Button></>}>
         <p>{w.resetBody}</p>
       </Sheet>
-      <Sheet open={restartOpen} title={w.restartTitle(level)} onClose={() => setRestartOpen(false)} actions={<><Button onClick={() => setRestartOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.resetLevel(); setLocal(null); setFilter(null); setList(null); setRestartOpen(false); }}>{w.restart}</Button></>}>
-        <p>{w.restartBody(level, touched)}</p>
+      <Sheet open={restartOpen} title={series ? w.restartSeriesTitle(series) : w.restartTitle(level)} onClose={() => setRestartOpen(false)} actions={<><Button onClick={() => setRestartOpen(false)}>{w.cancel}</Button><Button kind="danger" onClick={() => { store.resetLevel(); setLocal(null); setFilter(null); setList(null); setRestartOpen(false); }}>{restartWord}</Button></>}>
+        <p>{series ? w.restartSeriesBody(series, touched) : w.restartBody(level, touched)}</p>
       </Sheet>
       <Sheet open={reportOpen} title={w.report} onClose={() => setReportOpen(false)} actions={<><Button onClick={() => setReportOpen(false)}>{w.cancel}</Button><Button kind="primary" icon="send" busy={sending} disabled={!message.trim()} onClick={sendReport}>{w.send}</Button></>}>
-        <p className="muted">{w.reportRef(w[section], level, n)}</p>
+        <p className="muted">{series ? `${w[section]} · ${w.seriesN(series)} · ${q.level}` : w.reportRef(w[section], level, n)}</p>
         <textarea className="note" value={message} onChange={(e) => setMessage(e.target.value)} rows={5} maxLength={2000} aria-label={w.reportMessage}/>
       </Sheet>
     </Shell>);

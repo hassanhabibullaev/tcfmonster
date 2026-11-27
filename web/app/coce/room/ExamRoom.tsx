@@ -13,6 +13,8 @@ import { Rail, type RailHandle } from "./Rail.tsx";
 import { call, serverNow, useKeys, useOnline, usePhone } from "./hooks.ts";
 import { keep } from "../../api-cache.ts";
 import { useRoomWords } from "./words.ts";
+import { coExamMinutes, pauseAfter, recordingS } from "./pacing.ts";
+import { ReportButton } from "./Report.tsx";
 import type { MockHooks } from "../../mock/shell.tsx";
 export type ExamRoomProps = {
     fresh?: boolean;
@@ -27,9 +29,24 @@ export type ExamRoomProps = {
 };
 const RETRY_MS = 10000;
 const SEND_AFTER_MS = 20000;
-const SECONDS_A_QUESTION = (DURATION_MIN.co * 60) / EXAM_QUESTIONS;
-const MIN_AFTER_RECORDING_S = 6;
+const RESUME_PAUSE_S = 6;
 type Phase = "run" | "frozen" | "finishing" | "failed";
+function readCopy(key: string): {
+    answers: Record<string, string>;
+    unsent: string[];
+} {
+    try {
+        const v = JSON.parse(localStorage.getItem(key) ?? "null");
+        if (!v || typeof v !== "object" || Array.isArray(v))
+            return { answers: {}, unsent: [] };
+        if (v.v === 2 && v.answers && typeof v.answers === "object")
+            return { answers: v.answers, unsent: Array.isArray(v.unsent) ? v.unsent.filter((k: unknown) => typeof k === "string") : [] };
+        return { answers: v, unsent: Object.keys(v) };
+    }
+    catch {
+        return { answers: {}, unsent: [] };
+    }
+}
 export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, onLeave, mock, fresh }: ExamRoomProps) {
     const w = useRoomWords(lang);
     const online = useOnline();
@@ -37,33 +54,63 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const total = questions.length;
     const mockStage = mock ? mock.stage as "co" | "ce" : null;
     const localKey = `tcfm-exam-${attempt.id}`;
+    const posKey = `tcfm-exam-pos-${attempt.id}`;
+    const firstCopy = useRef<{
+        answers: Record<string, string>;
+        unsent: string[];
+    } | null>(null);
+    if (!firstCopy.current)
+        firstCopy.current = mock ? { answers: {}, unsent: [] } : readCopy(localKey);
+    const unsent = useRef(new Set(firstCopy.current.unsent));
     const [answers, setAnswers] = useState<Record<string, string>>(() => {
         if (mock && mockStage)
             return { ...mock.store.answers(mockStage) };
-        let kept: Record<string, string> = {};
-        try {
-            const v = JSON.parse(localStorage.getItem(localKey) ?? "null");
-            if (v && typeof v === "object" && !Array.isArray(v))
-                kept = v;
-        }
-        catch { }
-        return { ...(attempt.answers ?? {}), ...kept };
+        const kept = firstCopy.current!;
+        const mine = Object.fromEntries([...unsent.current].filter((k) => kept.answers[k]).map((k) => [k, kept.answers[k]]));
+        return { ...kept.answers, ...(attempt.answers ?? {}), ...mine };
     });
+    const strictCo = section === "co" && attempt.mode !== "training";
+    const keptPos = useRef<{
+        i: number;
+        played: string | null;
+    } | null>(null);
+    if (keptPos.current === null) {
+        let v: {
+            i?: unknown;
+            played?: unknown;
+        } | null = null;
+        if (!mock)
+            try {
+                v = JSON.parse(localStorage.getItem(posKey) ?? "null");
+            }
+            catch { }
+        keptPos.current = { i: typeof v?.i === "number" ? v.i : -1, played: typeof v?.played === "string" ? v.played : null };
+    }
     const [idx, setIdx] = useState(() => {
         const i = questions.findIndex((q) => !answers[placementOf(q)]);
         const first = i < 0 ? Math.max(0, total - 1) : i;
-        const kept = mock && mockStage ? mock.store.state.cursor[mockStage] : null;
+        const kept = mock && mockStage ? mock.store.state.cursor[mockStage] : keptPos.current!.i;
+        let last = -1;
+        questions.forEach((q, k) => { if (answers[placementOf(q)])
+            last = k; });
+        if (strictCo)
+            return Math.min(total - 1, Math.max(kept != null && kept >= 0 ? kept : 0, last >= 0 && i >= 0 && i < last ? last : first));
         if (kept != null && kept >= 0 && kept < total)
-            return section === "co" && attempt.mode !== "training" ? Math.max(kept, first) : kept;
+            return kept;
         return first;
     });
-    const heardBefore = useRef(mock && mockStage ? mock.store.state.heard[mockStage] : null);
+    const heardBefore = useRef<string | null | undefined>(undefined);
+    if (heardBefore.current === undefined) {
+        const q0 = questions[idx];
+        heardBefore.current = mock && mockStage ? mock.store.state.heard[mockStage] ?? null
+            : strictCo && q0 && (keptPos.current!.played === q0.id || !!answers[placementOf(q0)]) ? q0.id : "";
+    }
     const [phase, setPhase] = useState<Phase>("run");
     const [left, setLeft] = useState(() => (mock ? (mock.endsAt == null ? DURATION_MIN[section] * 60 : (mock.endsAt - serverNow()) / 1000) : (Date.parse(attempt.deadlineAt) - serverNow()) / 1000));
     const [picker, setPicker] = useState(false);
     const [sheet, setSheet] = useState<"finish" | "leave" | null>(null);
     const [grace, setGrace] = useState<number | null>(null);
-    const [heardId, setHeardId] = useState<string | null>(heardBefore.current);
+    const [heardId, setHeardId] = useState<string | null>(heardBefore.current ?? null);
     const [netDown, setNetDown] = useState(false);
     const player = useRef<PlayerHandle | null>(null);
     const rail = useRef<RailHandle>(null);
@@ -82,55 +129,82 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const strictOrder = co && !training;
     const strict = co && !training;
     const heard = !strict || heardId === q?.id;
-    useEffect(() => {
-        if (mock || fresh)
+    const check = useCallback(() => {
+        if (mock)
             return;
-        let alive = true;
         call<{
             attempt?: Attempt;
         }>(`/attempts/${attempt.id}`).then(({ status, data }) => {
-            if (!alive || status !== 200 || !data.attempt?.answers)
+            if (status !== 200 || !data.attempt?.answers || !alive.current || phaseRef.current === "finishing")
                 return;
-            setAnswers((a) => ({ ...data.attempt!.answers, ...a }));
             if (data.attempt.ended) {
                 forget();
                 onFinished(data.attempt);
+                return;
             }
-            else if (Object.entries(answersRef.current).some(([k, v]) => data.attempt!.answers?.[k] !== v))
+            const server = data.attempt.answers;
+            setAnswers((a) => {
+                const mine = Object.fromEntries([...unsent.current].filter((k) => a[k]).map((k) => [k, a[k]]));
+                return { ...a, ...server, ...mine };
+            });
+            for (const k of [...unsent.current])
+                if (server[k] === answersRef.current[k])
+                    unsent.current.delete(k);
+            if (unsent.current.size)
                 schedulePatch();
         }).catch(() => { });
-        return () => { alive = false; };
-    }, [attempt.id]);
+    }, [attempt.id, mock]);
+    useEffect(() => { if (!fresh)
+        check(); }, [check]);
     useEffect(() => {
         if (mock)
             return;
+        const onVis = () => { if (document.visibilityState === "visible")
+            check(); };
+        document.addEventListener("visibilitychange", onVis);
+        return () => document.removeEventListener("visibilitychange", onVis);
+    }, [check, mock]);
+    const saveCopy = useCallback(() => {
+        if (mock)
+            return;
         try {
-            if (Object.keys(answers).length)
-                localStorage.setItem(localKey, JSON.stringify(answers));
+            if (Object.keys(answersRef.current).length)
+                localStorage.setItem(localKey, JSON.stringify({ v: 2, answers: answersRef.current, unsent: [...unsent.current] }));
         }
         catch { }
-    }, [answers, localKey, mock]);
+    }, [localKey, mock]);
+    useEffect(() => { saveCopy(); }, [answers, saveCopy]);
     const forget = useCallback(() => { if (mock)
         return; try {
         localStorage.removeItem(localKey);
+        localStorage.removeItem(posKey);
     }
-    catch { } }, [localKey, mock]);
+    catch { } }, [localKey, posKey, mock]);
+    const played = useRef<string | null>(keptPos.current?.played ?? null);
+    const savePos = useCallback((i: number) => { if (mock)
+        return; try {
+        localStorage.setItem(posKey, JSON.stringify({ i, played: played.current }));
+    }
+    catch { } }, [posKey, mock]);
+    useEffect(() => { savePos(idx); }, [idx, savePos]);
     useEffect(() => { if (!mock)
         return; setNetDown(mock.store.isNetDown); return mock.store.subscribe(setNetDown); }, [mock]);
     useEffect(() => { if (mock && mockStage)
         mock.store.setCursor(mockStage, idx); }, [mock, mockStage, idx]);
-    useEffect(() => { if (mock && mockStage && q && heardBefore.current === q.id)
-        setGrace(Date.now() + MIN_AFTER_RECORDING_S * 1000); }, [mock, mockStage, q]);
+    useEffect(() => { if (strict && q && heardBefore.current === q.id)
+        setGrace(Date.now() + RESUME_PAUSE_S * 1000); }, [q]);
     useEffect(() => {
         if (pending) {
-            setLeft(DURATION_MIN[section] * 60);
+            setLeft((section === "co" ? coExamMinutes(exam) : DURATION_MIN[section]) * 60);
             return;
         }
         const id = setInterval(() => setLeft((deadline - serverNow()) / 1000), 250);
         return () => clearInterval(id);
     }, [deadline, pending, section]);
     useEffect(() => { mock?.onReady(); }, [mock]);
-    const unsent = useRef(0);
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+    const unsentAnswers = () => Object.fromEntries([...unsent.current].filter((k) => answersRef.current[k]).map((k) => [k, answersRef.current[k]]));
     const sendPatch = useCallback(async (keepalive = false) => {
         if (mock) {
             await mock.store.send(keepalive);
@@ -143,11 +217,24 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
         if (!dirty.current)
             return;
         dirty.current = false;
-        unsent.current = 0;
+        const sent = unsentAnswers();
         try {
-            const { status } = await call(`/attempts/${attempt.id}`, { method: "PATCH", keepalive, json: { answers: answersRef.current, at: new Date(serverNow()).toISOString() } });
+            const { status, data } = await call<{
+                attempt?: Attempt;
+            }>(`/attempts/${attempt.id}`, { method: "PATCH", keepalive, json: { answers: sent, at: new Date(serverNow()).toISOString() } });
             if (status >= 500 || status === 0 || status === 401)
                 throw new Error(String(status));
+            if (status === 409 && data.attempt?.ended) {
+                if (alive.current && phaseRef.current === "run") {
+                    forget();
+                    onFinished(data.attempt);
+                }
+                return;
+            }
+            for (const [k, v] of Object.entries(sent))
+                if (answersRef.current[k] === v)
+                    unsent.current.delete(k);
+            saveCopy();
             setNetDown(false);
         }
         catch {
@@ -155,12 +242,11 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
             setNetDown(true);
             patchTimer.current = setTimeout(() => void sendPatch(), RETRY_MS);
         }
-    }, [attempt.id, mock]);
+    }, [attempt.id, mock, forget, onFinished, saveCopy]);
     const schedulePatch = useCallback(() => {
         if (mock)
             return;
         dirty.current = true;
-        unsent.current++;
         if (patchTimer.current)
             clearTimeout(patchTimer.current);
         patchTimer.current = setTimeout(() => void sendPatch(), SEND_AFTER_MS);
@@ -189,6 +275,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
             return;
         if (training && /^[ABCD]$/.test(answersRef.current[placementOf(q)] ?? ""))
             return;
+        unsent.current.add(placementOf(q));
         setAnswers((a) => ({ ...a, [placementOf(q)]: key }));
         if (mock && mockStage)
             mock.store.setAnswer(mockStage, placementOf(q), key);
@@ -213,20 +300,31 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const onAudioError = useCallback(() => {
         if (!q || !strict)
             return;
-        setAnswer("-");
+        if (!answersRef.current[placementOf(q)])
+            setAnswer("-");
         setHeardId(q.id);
         setGrace(Date.now() + 1200);
     }, [q, setAnswer, strict]);
+    const onPlayed = useCallback(() => {
+        if (!q || !strict)
+            return;
+        played.current = q.id;
+        savePos(idx);
+        if (mock && mockStage)
+            mock.store.setHeard(mockStage, q.id);
+    }, [q, strict, savePos, idx, mock, mockStage]);
     const onRecordingEnded = useCallback(() => {
         if (!q)
             return;
         const d = player.current?.audio?.duration;
-        const allowed = Math.max(MIN_AFTER_RECORDING_S, SECONDS_A_QUESTION - (Number.isFinite(d) ? (d as number) : 0));
+        const heardS = Number.isFinite(d) && (d as number) > 0 ? (d as number) : recordingS(q.placement, idx + 1);
+        const coming = questions.slice(idx + 1).map((x, k) => recordingS(x.placement, idx + 2 + k));
+        const allowed = pauseAfter((deadline - serverNow()) / 1000, heardS, coming, (mock ? DURATION_MIN.co : coExamMinutes(exam)) * 60, EXAM_QUESTIONS);
         setHeardId(q.id);
         if (mock && mockStage)
             mock.store.setHeard(mockStage, q.id);
         setGrace(Date.now() + Math.round(allowed * 1000));
-    }, [q, mock, mockStage]);
+    }, [q, idx, questions, deadline, mock, mockStage]);
     const lastEnded = useRef<"done" | "abandon">("done");
     const finish = useCallback(async (ended: "done" | "abandon") => {
         lastEnded.current = ended;
@@ -246,9 +344,8 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
             clearTimeout(patchTimer.current);
             patchTimer.current = null;
         }
-        const answers = dirty.current ? answersRef.current : undefined;
+        const answers = unsent.current.size ? unsentAnswers() : undefined;
         dirty.current = false;
-        unsent.current = 0;
         try {
             const { status, data } = await call<{
                 attempt?: Attempt;
@@ -336,7 +433,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const band = !online || netDown ? <><Icon name="wifiOff" size={16}/><span>{w.offlineExam}</span></>
         : phase === "failed" ? <><span>{w.finishFailed}</span><Button size="sm" icon="refresh" onClick={() => void finish(lastEnded.current)}>{w.retry}</Button></> : undefined;
     const leftCol = co ? (<>
-      <Player ref={player} src={q.audio ?? ""} resetKey={`${attempt.id}/${q.id}/${pending ? "wait" : "live"}`} maxPlays={strict ? (heardBefore.current === q.id ? 0 : 1) : null} scrubber={!strict} autoplay={!pending && !(strict && heardBefore.current === q.id)} locked={strict} lang={lang} onEnded={strict ? onRecordingEnded : undefined} onError={onAudioError}/>
+      <Player ref={player} src={q.audio ?? ""} resetKey={`${attempt.id}/${q.id}/${pending ? "wait" : "live"}`} maxPlays={strict ? (heardBefore.current === q.id ? 0 : 1) : null} scrubber={!strict} autoplay={!pending && !(strict && heardBefore.current === q.id)} locked={strict} lang={lang} onEnded={strict ? onRecordingEnded : undefined} onError={onAudioError} onPlays={strict ? onPlayed : undefined}/>
       <Caution caution={q.caution} lang={lang}/>
       {strict && <div className="cr-grace" aria-hidden="true">{grace !== null && <i key={grace} style={{ animationDuration: `${Math.max(0, grace - Date.now())}ms` }}/>}</div>}
       <div className="cr-text">{q.image && <img className="cr-picture" src={q.image} alt=""/>}</div>
@@ -345,6 +442,8 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
       <div className="cr-stem"><p lang="fr">{q.stem}</p></div>
       <Options options={q.options} chosen={chosen} answer={q.answer} reveal={training && !!chosen} disabled={phase !== "run" || (strict && given === "-") || (training && !!chosen)} english={false} lang={lang} onPick={setAnswer}/>
       {training && <Feedback q={q} chosen={chosen} shown={!!chosen} english={false} lang={lang}/>}
+      
+      {training && !!chosen && !mock && <ReportButton q={q} lang={lang}/>}
     </>);
     const progress: Progress = { n, total, parts: { done }, onOpen: () => (phone ? setPicker(true) : rail.current?.focus()), label: `${w.questionOf(n, total)} · ${w.done} ${done} · ${w.todo} ${total - done}`, popup: phone };
     const last = idx === total - 1;
@@ -357,7 +456,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     </>);
     const whole = unanswered.length === 0;
     return (<div data-frozen={phase === "frozen" || undefined} className="cr-exam-wrap">
-      <Shell mode="exam" section={section} title={title} sub={mock?.sub} lang={lang} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={w.examNo(exam)} progress={progress} rail={<Rail ref={rail} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>} clock={{ secondsLeft: left, idle: pending, label: left > 0 ? w.timeLeft : w.timeUp }} band={band} left={leftCol} right={right} foot={foot}>
+      <Shell mode="exam" section={section} title={title} sub={mock?.sub} lang={lang} page={q?.id} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={w.examNo(exam)} progress={progress} rail={<Rail ref={rail} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>} clock={{ secondsLeft: left, idle: pending, label: left > 0 ? w.timeLeft : w.timeUp }} band={band} left={leftCol} right={right} foot={foot}>
         <Picker open={picker} onClose={() => setPicker(false)} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>
         
         <Sheet open={sheet === "finish"} title={w.finishTitle} onClose={() => setSheet(null)} className="cr-finish" actions={<><Button onClick={() => setSheet(null)}>{w.continueExam}</Button>{whole ? <Button kind="primary" onClick={() => void finish("done")}>{w.finish}</Button> : <Button kind="danger" onClick={() => void finish("abandon")}>{w.abandonTest}</Button>}</>}>

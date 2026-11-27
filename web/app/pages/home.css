@@ -24,6 +24,8 @@
 .ha-sub b { color: var(--ink); font-weight: 800; }
 .ha-notyet { color: var(--ink); font-weight: 600; }
 .home-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.ha-stand { display: contents; }
 .ha-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .spark { flex: none; overflow: visible; }
 .spark-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }

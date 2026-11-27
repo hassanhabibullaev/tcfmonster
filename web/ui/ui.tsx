@@ -134,11 +134,6 @@ export function Wordmark({ small }: {
 }) {
     return <span className={`wordmark${small ? " small" : ""}`}>tcf<span className="dot">.</span>monster</span>;
 }
-export function BetaTag({ lang = "fr" }: {
-    lang?: "fr" | "en";
-}) {
-    return <span className="beta-tag">{lang === "en" ? "Beta" : "Bêta"}</span>;
-}
 export function MonsterAI({ powered, lang = "en" }: {
     powered?: boolean;
     lang?: "fr" | "en";
@@ -173,8 +168,8 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
     busy?: boolean;
     icon?: IconName;
 };
-export function Button({ kind = "plain", size = "md", busy, icon, children, className, ...rest }: BtnProps) {
-    return (<button type="button" className={`btn ${kind} ${size} ${className ?? ""}`} aria-busy={busy || undefined} disabled={busy || rest.disabled} {...rest}>
+export function Button({ kind = "plain", size = "md", busy, icon, children, className, disabled, ...rest }: BtnProps) {
+    return (<button type="button" className={`btn ${kind} ${size} ${className ?? ""}`} aria-busy={busy || undefined} {...rest} disabled={busy || disabled}>
       {busy ? <span className="spin" aria-hidden="true"/> : icon ? <Icon name={icon} size={16}/> : null}
       {children}
     </button>);

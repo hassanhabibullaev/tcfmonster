@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BackLink, Icon, BetaTag, Wordmark } from "../../ui/ui.tsx";
+import { BackLink, Icon, Wordmark } from "../../ui/ui.tsx";
 import { useT } from "../i18n.ts";
 import { LangSwitch, ThemeSwitch } from "../Frame.tsx";
 export function LangPill() {
@@ -13,7 +13,7 @@ export function AuthShell({ children, step, hero = "full" }: {
     const { t, lang } = useT();
     return (<div className="auth">
       <aside className="auth-pitch">
-        <a href="/about" className="auth-brand"><img className="auth-icon" src="/app-icon.svg" alt="" width="56" height="56"/><Wordmark /><BetaTag lang={lang}/></a>
+        <a href="/about" className="auth-brand"><img className="auth-icon" src="/app-icon.svg" alt="" width="56" height="56"/><Wordmark /></a>
         <div className="auth-pitch-body">
           <h2>{t.pitchTitle}</h2>
           <ul>
@@ -24,7 +24,7 @@ export function AuthShell({ children, step, hero = "full" }: {
       </aside>
       <main className="auth-main" id="main">
         <div className="auth-top">
-          <a href="/about" className="brand mob-only"><img className="logo" src="/app-icon.svg" alt="" width="30" height="30"/><Wordmark /><BetaTag lang={lang}/></a>
+          <a href="/about" className="brand mob-only"><img className="logo" src="/app-icon.svg" alt="" width="30" height="30"/><Wordmark /></a>
           <span className="spacer"/>
           {step && <span className="muted small">{step}</span>}
           <LangPill />

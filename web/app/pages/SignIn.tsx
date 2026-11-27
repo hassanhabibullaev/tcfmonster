@@ -5,7 +5,7 @@ import { humanToken } from "../turnstile.ts";
 import { api, stretch, strength, ApiError } from "../api.ts";
 import { useMe } from "../main.tsx";
 import { AuthShell, Field } from "./AuthShell.tsx";
-import { PasswordInput, CodeBoxes } from "./AuthInputs.tsx";
+import { PasswordInput, CodeBoxes, Strength } from "./AuthInputs.tsx";
 type ErrorText = (t: typeof DICTS.fr, lang: Lang) => string;
 type Step = "email" | "password" | "newPassword" | "code" | "resetPassword";
 type Purpose = "signin" | "signup" | "reset";
@@ -42,7 +42,7 @@ export function SignIn() {
         const d = err instanceof ApiError ? err.data : {};
         const until = String(d.until ?? "");
         const known: Record<string, ErrorText> = {
-            closed: (w) => w.closed, paused: (w) => w.paused, too_many: (w) => w.tooMany, busy: (w) => w.tooMany, bot: (w) => w.networkError, mail: (w) => w.mailFailed, network: (w) => w.networkError,
+            closed: (w) => w.closed, paused: (w) => w.paused, too_many: (w) => w.tooMany, busy: (w) => w.tooMany, bot: (w) => w.botCheck, mail: (w) => w.mailFailed, network: (w) => w.networkError,
             expired: (w) => w.codeExpired, wrong: (w) => w.codeWrong, email: (w) => w.badEmail, blocked: (w) => w.blocked,
             locked: (w, l) => w.locked(new Date(until).toLocaleTimeString(l === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit" })),
         };
@@ -272,13 +272,16 @@ export function SignIn() {
           <Field id="password" label={`${t.password} · ${t.passwordHint}`} error={errorLine}>
             <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="new-password" autoFocus/>
           </Field>
+          <Strength password={password}/>
           <div className="terms">
             {[...t.terms, null].map((line, i) => (<label className="term" key={i}>
                 <input type="checkbox" checked={ticks[i]} onChange={(e) => tick(i, e.target.checked)}/>
                 <span>{line ?? <>{t.termsRead} <a href="/terms" target="_blank" rel="noopener">{t.termsLink}</a> {t.termsEnd}</>}</span>
               </label>))}
           </div>
-          <Button type="submit" kind="primary" className="full" busy={busy} disabled={s < 1 || !terms}>{t.getCode}</Button>
+          <Button type="submit" kind="primary" className="full" busy={busy} disabled={s < 1 || !terms} aria-describedby={s < 1 || !terms ? "why-grey" : undefined}>{t.getCode}</Button>
+          
+          {(s < 1 || !terms) && <p id="why-grey" className="muted small auth-note">{s < 1 && !terms ? t.whyGreyBoth : s < 1 ? t.whyGreyPassword : t.whyGreyTicks}</p>}
         </form>)}
 
       {step === "code" && (<div className="auth-form">
@@ -300,6 +303,7 @@ export function SignIn() {
           <Field id="password" label={`${t.password} · ${t.passwordHint}`} error={errorLine}>
             <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="new-password" autoFocus/>
           </Field>
+          <Strength password={password}/>
           <Button type="submit" kind="primary" className="full" busy={busy} disabled={s < 1}>{t.savePassword}</Button>
         </form>)}
       <div className="ts-slot" id="ts-slot"/>

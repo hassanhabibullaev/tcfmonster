@@ -69,9 +69,12 @@ export type BankIndex = {
         exams: Record<Section, number[]>;
         levels: Record<Section, Partial<Record<Level, number>>>;
     }[];
+    fixed?: Record<Section, Partial<Record<Level, Record<string, number>>>>;
 };
 const cache = new Map<string, Promise<unknown>>();
-const get = (path: string) => fetch(path, { credentials: "same-origin" });
+declare const __BANK_VERSION__: string | undefined;
+const BANK_VERSION = typeof __BANK_VERSION__ === "string" ? __BANK_VERSION__ : "0";
+const get = (path: string) => fetch(`${path}?v=${encodeURIComponent(BANK_VERSION)}`, { credentials: "same-origin" });
 function load<T>(path: string): Promise<T> {
     let p = cache.get(path) as Promise<T> | undefined;
     if (!p) {
@@ -105,4 +108,11 @@ export function freshSections(index: BankIndex | null | undefined, day: string):
 }
 export const loadLevel = (section: Section, level: Level) => load<Question[]>(`/data/${section}-${level}.json`).then((qs) => qs.filter((q) => q.section === section && q.level === level));
 export const loadExam = (section: Section, nn: number) => load<Question[]>(`/data/exam-${section}-${String(nn).padStart(2, "0")}.json`).then((qs) => qs.filter((q) => (q.position ?? 0) >= 1 && (q.position ?? 0) <= 39));
+export async function loadSeries(section: Section, nn: number): Promise<Question[]> {
+    const exam = (await loadExam(section, nn)).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const levels = [...new Set(exam.map((q) => q.level))];
+    const files = await Promise.all(levels.map((l) => loadLevel(section, l)));
+    const byId = new Map(files.flat().map((q) => [q.id, q]));
+    return exam.map((q) => byId.get(q.id) ?? q);
+}
 export const numberOf = (questions: Question[], id: string) => questions.findIndex((q) => q.id === id) + 1;

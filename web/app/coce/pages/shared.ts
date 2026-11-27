@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, unauthorized } from "../../api.ts";
+import { cached, keep } from "../../api-cache.ts";
 import type { Level } from "./deps.ts";
 export type CoceSection = "co" | "ce";
 export type Ended = "done" | "time" | "abandon";
@@ -65,7 +66,7 @@ export function latestScore(attempts: AttemptRow[]): {
     score: number;
     nclc: number | null;
 } | null {
-    const done = attempts.filter((a) => !isRunning(a) && a.score != null);
+    const done = attempts.filter((a) => !isRunning(a) && a.score != null && a.ended !== "abandon");
     if (!done.length)
         return null;
     const last = done.reduce((x, y) => (toMs(y.startedAt) > toMs(x.startedAt) ? y : x));
@@ -205,5 +206,38 @@ export const finishAttempt = (id: string, ended: "done" | "abandon") => api<{
 }>(`/attempts/${id}/finish`, { ended }).then((d) => { forgetExam(id); return d.attempt; });
 export const forgetExam = (id: string | number) => { try {
     localStorage.removeItem(`tcfm-exam-${id}`);
+    localStorage.removeItem(`tcfm-exam-pos-${id}`);
 }
 catch { } };
+export const isLive = (a: AttemptRow, running: {
+    id: string | number;
+} | null, loaded: boolean) => isRunning(a) && (!loaded || (!!running && String(running.id) === String(a.id)));
+export function useAttempts(section: CoceSection, tries = 0) {
+    const path = `/attempts?section=${section}`;
+    const [rows, setRows] = useState<AttemptRow[] | null | undefined>(undefined);
+    const { attempt: running, loaded } = useRunning();
+    const asked = useRef("");
+    useEffect(() => {
+        let live = true;
+        setRows(undefined);
+        cached<{
+            attempts: AttemptRow[];
+        }>(path).then((d) => live && setRows(d.attempts ?? [])).catch(() => live && setRows(null));
+        return () => { live = false; };
+    }, [path, tries]);
+    useEffect(() => {
+        if (!rows || !loaded)
+            return;
+        const stale = rows.find((a) => isRunning(a) && !isLive(a, running, loaded));
+        if (!stale || asked.current === `${path}/${stale.id}`)
+            return;
+        asked.current = `${path}/${stale.id}`;
+        let live = true;
+        api<{
+            attempts: AttemptRow[];
+        }>(path).then((d) => { keep(path, d); if (live)
+            setRows(d.attempts ?? []); }).catch(() => { });
+        return () => { live = false; };
+    }, [rows, running, loaded, path]);
+    return { rows, running, loaded };
+}

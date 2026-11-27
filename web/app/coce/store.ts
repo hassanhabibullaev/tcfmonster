@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { api, unauthorized } from "../api.ts";
-import { cached } from "../api-cache.ts";
+import { cached, peek } from "../api-cache.ts";
+import { serverNow } from "./room/hooks.ts";
 import { apply, emptyState, settle, LEVELS, type Event, type Level, type State } from "../../../shared/progress.ts";
-import type { Key, Question, Section } from "./bank.ts";
+import { loadIndex, type Key, type Question, type Section } from "./bank.ts";
 export type { Event, Level, State };
 const LEGACY_KEY = "tcfm-queue";
 const OWNER_KEY = "tcfm-owner";
@@ -10,10 +11,12 @@ const SOON_MS = 60000;
 const MAX_MS = 180000;
 const HOLD_MS = 15 * 60000;
 const RETRY_MS = 60000;
+const FRESH_MS = 5 * 60000;
 type Levels = Record<Level, State>;
 type Load = "idle" | "loading" | "ready" | "failed";
 let base: Partial<Record<Section, Levels>> = {};
 const load: Record<Section, Load> = { co: "idle", ce: "idle" };
+const loadedAt: Record<Section, number> = { co: 0, ce: 0 };
 let owner: string | null = null;
 let queue: Event[] = [];
 const acked = new Set<string>();
@@ -59,6 +62,7 @@ export function setOwner(id: string | null) {
     clearTimers();
     base = {};
     load.co = load.ce = "idle";
+    loadedAt.co = loadedAt.ce = 0;
     viewCache.clear();
     sectionCache.clear();
     acked.clear();
@@ -83,7 +87,12 @@ export function setOwner(id: string | null) {
     emit();
 }
 export const ownerId = () => owner;
-export function forgetDevice() {
+export async function forgetDevice(): Promise<void> {
+    const kept = peek<{
+        sessions?: {
+            id?: unknown;
+        }[];
+    }>("/expr/sessions")?.sessions ?? [];
     try {
         const keysOf = (st: Storage) => Array.from({ length: st.length }, (_, i) => st.key(i)).filter((k): k is string => !!k);
         for (const k of keysOf(localStorage))
@@ -94,8 +103,24 @@ export function forgetDevice() {
                 sessionStorage.removeItem(k);
     }
     catch { }
+    const ids = new Set(kept.map((x) => String(x.id ?? "")).filter(Boolean));
     try {
-        indexedDB.deleteDatabase("tcfm-clips");
+        const r = await fetch("/api/expr/sessions?limit=200", { credentials: "same-origin" });
+        if (r.ok)
+            for (const x of ((await r.json()) as {
+                sessions?: {
+                    id?: unknown;
+                }[];
+            }).sessions ?? [])
+                if (x.id != null)
+                    ids.add(String(x.id));
+    }
+    catch { }
+    if (!ids.size)
+        return;
+    try {
+        const { dropSessionClips } = await import("../sim/clips.ts");
+        await Promise.all([...ids].map((id) => dropSessionClips(id).catch(() => { })));
     }
     catch { }
 }
@@ -130,18 +155,24 @@ function sectionLevels(section: Section): Levels | null {
     return levels;
 }
 async function ensureLoaded(section: Section, force = false) {
-    if (!force && load[section] !== "idle" && load[section] !== "failed")
+    const old = load[section] === "ready" && Date.now() - loadedAt[section] > FRESH_MS;
+    if (!force && !old && load[section] !== "idle" && load[section] !== "failed")
         return;
-    load[section] = "loading";
-    emit();
+    if (!old) {
+        load[section] = "loading";
+        emit();
+    }
+    else
+        loadedAt[section] = Date.now();
     try {
         const d = force ? await api<{
             levels: Partial<Record<Level, State>>;
         }>(`/progress?section=${section}`) : await cached<{
             levels: Partial<Record<Level, State>>;
-        }>(`/progress?section=${section}`);
+        }>(`/progress?section=${section}`, FRESH_MS);
         base[section] = Object.fromEntries(LEVELS.map((l) => [l, d.levels?.[l] ?? emptyState()])) as Levels;
         load[section] = "ready";
+        loadedAt[section] = Date.now();
     }
     catch {
         base[section] ??= Object.fromEntries(LEVELS.map((l) => [l, emptyState()])) as Levels;
@@ -150,7 +181,45 @@ async function ensureLoaded(section: Section, force = false) {
             void ensureLoaded(section, true); }, RETRY_MS);
     }
     emit();
+    void startOver(section);
 }
+let fixedMap: Partial<Record<Section, Partial<Record<Level, Record<string, number>>>>> = {};
+async function startOver(section: Section) {
+    const index = await loadIndex().catch(() => null);
+    if (!index?.fixed)
+        return;
+    if (fixedMap !== index.fixed) {
+        fixedMap = index.fixed;
+        emit();
+    }
+    for (const level of LEVELS) {
+        const fixed = index.fixed[section]?.[level];
+        if (!fixed)
+            continue;
+        const s = levelState(section, level);
+        for (const [qid, at] of Object.entries(fixed)) {
+            const e = s.q[qid];
+            if (e && e.t < at)
+                push({ id: uuid(), section, level, t: at, type: "reset", qid });
+        }
+    }
+}
+export const fixedAt = (section: Section, level: Level, qid: string): number | undefined => fixedMap[section]?.[level]?.[qid];
+export function fixedToRetry(state: State, section: Section, level: Level, qid: string): boolean {
+    const at = fixedAt(section, level, qid);
+    return at !== undefined && !state.q[qid] && state.x?.[qid] === at;
+}
+export function fixedToRetryCount(state: State, section: Section, level: Level): number {
+    const fixed = fixedMap[section]?.[level];
+    if (!fixed)
+        return 0;
+    return Object.keys(fixed).filter((qid) => fixedToRetry(state, section, level, qid)).length;
+}
+if (typeof window !== "undefined")
+    void loadIndex().then((i) => { if (i?.fixed && fixedMap !== i.fixed) {
+        fixedMap = i.fixed;
+        emit();
+    } }).catch(() => { });
 let soonTimer: ReturnType<typeof setTimeout> | null = null;
 let maxTimer: ReturnType<typeof setTimeout> | null = null;
 let holdUntil = 0;
@@ -240,9 +309,15 @@ function push(ev: Event) {
     schedule();
 }
 let lastT = 0;
-function stamp() {
-    const t = Math.max(Date.now() / 1000, lastT + 0.001);
+function stamp(section?: Section, level?: Level, qid?: string) {
+    let t = Math.max(serverNow() / 1000, lastT + 0.001);
     lastT = t;
+    if (section && level && qid) {
+        const s = levelState(section, level);
+        const floor = Math.max(s.q[qid]?.t ?? 0, s.x?.[qid] ?? 0, fixedAt(section, level, qid) ?? 0);
+        if (t <= floor)
+            t = floor + 0.001;
+    }
     return Math.round(t * 1000) / 1000;
 }
 const uuid = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
@@ -259,21 +334,36 @@ export type LevelStore = {
     answer: (q: Question, key: Key, dt?: number) => boolean;
     mark: (qid: string, s: "green" | "amber") => void;
     reset: (qid: string) => void;
-    resetLevel: () => void;
+    resetLevel: () => Promise<void>;
     setPos: (n: number) => void;
     synced: boolean;
 };
 export const record = {
     answer(section: Section, level: Level, q: Question, key: Key, dt?: number) {
         const right = key === q.answer;
-        push({ id: uuid(), section, level, t: stamp(), type: "answer", qid: q.id, key, right, ...(dt !== undefined ? { dt: Math.max(0, Math.min(600, Math.round(dt))) } : {}) });
+        push({ id: uuid(), section, level, t: stamp(section, level, q.id), type: "answer", qid: q.id, key, right, ...(dt !== undefined ? { dt: Math.max(0, Math.min(600, Math.round(dt))) } : {}) });
         return right;
     },
-    mark(section: Section, level: Level, qid: string, s: "green" | "amber") { push({ id: uuid(), section, level, t: stamp(), type: "mark", qid, s }); },
-    reset(section: Section, level: Level, qid: string) { push({ id: uuid(), section, level, t: stamp(), type: "reset", qid }); },
-    resetLevel(section: Section, level: Level) {
-        for (const qid of Object.keys(levelState(section, level).q))
-            push({ id: uuid(), section, level, t: stamp(), type: "reset", qid });
+    mark(section: Section, level: Level, qid: string, s: "green" | "amber") { push({ id: uuid(), section, level, t: stamp(section, level, qid), type: "mark", qid, s }); },
+    reset(section: Section, level: Level, qid: string) { push({ id: uuid(), section, level, t: stamp(section, level, qid), type: "reset", qid }); },
+    async resetLevel(section: Section, level: Level) {
+        const at = stamp();
+        const done = new Set<string>();
+        const sweep = () => {
+            for (const [qid, e] of Object.entries(levelState(section, level).q)) {
+                if (done.has(qid))
+                    continue;
+                done.add(qid);
+                push({ id: uuid(), section, level, t: e.t < at ? at : stamp(section, level, qid), type: "reset", qid });
+            }
+        };
+        sweep();
+        await ensureLoaded(section, true);
+        for (const [qid, e] of Object.entries(levelState(section, level).q))
+            if (!done.has(qid) && e.t < at) {
+                done.add(qid);
+                push({ id: uuid(), section, level, t: at, type: "reset", qid });
+            }
     },
     pos(section: Section, level: Level, n: number) { if (levelState(section, level).pos !== n)
         push({ id: uuid(), section, level, t: stamp(), type: "pos", n }); },
@@ -289,6 +379,45 @@ export function useLevel(section: Section, level: Level): LevelStore {
     const reset = useCallback((qid: string) => record.reset(section, level, qid), [section, level]);
     const setPos = useCallback((n: number) => record.pos(section, level, n), [section, level]);
     const resetLevel = useCallback(() => record.resetLevel(section, level), [section, level]);
+    return { state, answer, mark, reset, resetLevel, setPos, synced };
+}
+export function useSeries(section: Section, series: number, questions: Question[] | null): LevelStore {
+    const a1 = useLevel(section, "A1"), a2 = useLevel(section, "A2"), b1 = useLevel(section, "B1");
+    const b2 = useLevel(section, "B2"), c1 = useLevel(section, "C1"), c2 = useLevel(section, "C2");
+    const by = { A1: a1, A2: a2, B1: b1, B2: b2, C1: c1, C2: c2 } as Record<Level, LevelStore>;
+    const posKey = `tcfm-series-pos-${section}-${series}`;
+    const levelOf = useMemo(() => new Map((questions ?? []).map((q) => [q.id, q.level])), [questions]);
+    const state = useMemo<State>(() => {
+        let pos: number | null = null;
+        try {
+            const v = Number(localStorage.getItem(posKey));
+            pos = Number.isInteger(v) && v > 0 ? v : null;
+        }
+        catch { }
+        const q: State["q"] = {}, x: NonNullable<State["x"]> = {};
+        for (const l of LEVELS) {
+            Object.assign(q, by[l].state.q);
+            if (by[l].state.x)
+                Object.assign(x, by[l].state.x);
+        }
+        return { ...emptyState(), q, x, pos };
+    }, [a1.state, a2.state, b1.state, b2.state, c1.state, c2.state, posKey]);
+    const of = (qid: string): Level | undefined => levelOf.get(qid);
+    const answer = useCallback((q: Question, key: Key, dt?: number) => record.answer(section, q.level, q, key, dt), [section]);
+    const mark = useCallback((qid: string, s: "green" | "amber") => { const l = of(qid); if (l)
+        record.mark(section, l, qid, s); }, [section, levelOf]);
+    const reset = useCallback((qid: string) => { const l = of(qid); if (l)
+        record.reset(section, l, qid); }, [section, levelOf]);
+    const resetLevel = useCallback(async () => {
+        for (const q of questions ?? [])
+            if (levelState(section, q.level).q[q.id])
+                record.reset(section, q.level, q.id);
+    }, [section, questions]);
+    const setPos = useCallback((n: number) => { try {
+        localStorage.setItem(posKey, String(n));
+    }
+    catch { } }, [posKey]);
+    const synced = a1.synced && a2.synced && b1.synced && b2.synced && c1.synced && c2.synced;
     return { state, answer, mark, reset, resetLevel, setPos, synced };
 }
 export function useSection(section: Section): {

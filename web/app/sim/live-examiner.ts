@@ -71,6 +71,17 @@ type ServerContent = {
 export const CONNECT_DEADLINE_MS = 25000;
 export const SILENT_LINE_MS = 10000;
 const open = new Set<LiveExaminer>();
+const VOLUME_KEY = "tcfm-eo-volume";
+export const DEFAULT_VOLUME = 0.6;
+export function examinerVolume(): number {
+    try {
+        const v = Number(localStorage.getItem(VOLUME_KEY));
+        return localStorage.getItem(VOLUME_KEY) != null && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : DEFAULT_VOLUME;
+    }
+    catch {
+        return DEFAULT_VOLUME;
+    }
+}
 export class BusyError extends Error {
     retryInS: number;
     constructor(message: string, retryInS: number) {
@@ -88,6 +99,7 @@ export class LiveExaminer {
     private inCtx: AudioContext | null = null;
     private outCtx: AudioContext | null = null;
     private dest: MediaStreamAudioDestinationNode | null = null;
+    private gain: GainNode | null = null;
     private playing: AudioBufferSourceNode[] = [];
     private nextAt = 0;
     private closed = false;
@@ -140,6 +152,16 @@ export class LiveExaminer {
         for (const ex of [...open])
             ex.close();
     }
+    static setVolume(v: number) {
+        const vol = Math.min(1, Math.max(0, v));
+        try {
+            localStorage.setItem(VOLUME_KEY, String(vol));
+        }
+        catch { }
+        for (const ex of open)
+            if (ex.gain && ex.outCtx)
+                ex.gain.gain.setTargetAtTime(vol, ex.outCtx.currentTime, 0.03);
+    }
     static wake() {
         for (const ex of open) {
             if (ex.closed)
@@ -188,16 +210,27 @@ export class LiveExaminer {
         try {
             self.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
             gone();
-            self.inCtx = new AudioContext({ sampleRate: IN_RATE });
+            self.inCtx = new AudioContext();
             self.outCtx = new AudioContext({ sampleRate: OUT_RATE });
             self.dest = self.outCtx.createMediaStreamDestination();
             self.stream = self.dest.stream;
+            self.gain = self.outCtx.createGain();
+            self.gain.gain.value = examinerVolume();
+            const limit = self.outCtx.createDynamicsCompressor();
+            limit.threshold.value = -16;
+            limit.knee.value = 6;
+            limit.ratio.value = 8;
+            limit.attack.value = 0.003;
+            limit.release.value = 0.2;
+            self.gain.connect(limit);
+            limit.connect(self.outCtx.destination);
+            limit.connect(self.dest);
             await self.inCtx.audioWorklet.addModule(WORKLET_URL);
             gone();
             await self.open(d.token, d.apiVersion ?? "v1alpha", d.model, timeoutMs);
             gone();
             const src = self.inCtx.createMediaStreamSource(self.mic);
-            const node = new AudioWorkletNode(self.inCtx, "capture");
+            const node = new AudioWorkletNode(self.inCtx, "capture", { processorOptions: { inRate: self.inCtx.sampleRate } });
             node.port.onmessage = (ev: MessageEvent<{
                 pcm: ArrayBuffer;
                 rms: number;
@@ -511,9 +544,13 @@ export class LiveExaminer {
             ch[i] = i16[i] / 0x8000;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(ctx.destination);
-        if (this.dest)
-            src.connect(this.dest);
+        if (this.gain)
+            src.connect(this.gain);
+        else {
+            src.connect(ctx.destination);
+            if (this.dest)
+                src.connect(this.dest);
+        }
         const at = Math.max(ctx.currentTime + 0.02, this.nextAt);
         src.start(at);
         this.nextAt = at + buf.duration;

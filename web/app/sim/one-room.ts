@@ -1,9 +1,9 @@
 export type RoomKind = "speaking" | "writing";
-export function claimRoom(onTakenElsewhere: () => void, kind: RoomKind = "speaking"): () => void {
+export function claimRoom(onTakenElsewhere: () => void, kind: RoomKind = "speaking", scope = ""): () => void {
     if (typeof BroadcastChannel === "undefined")
         return () => { };
     const me = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const ch = new BroadcastChannel(`tcfm-${kind}-room`);
+    const ch = new BroadcastChannel(`tcfm-${kind}-room${scope ? `:${scope}` : ""}`);
     let live = true;
     ch.onmessage = (ev: MessageEvent<{
         claim?: string;

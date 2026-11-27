@@ -1,8 +1,11 @@
 
 .boot { min-height: 100vh; }
 
-.boot-stuck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; text-align: center; opacity: 0; animation: boot-show var(--duration-move, .3s) ease-out 8s forwards; }
-.boot-stuck[data-now] { animation-delay: 0s; }
+.boot-stuck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; text-align: center; }
+.boot-stuck > * { opacity: 0; animation: boot-show var(--duration-move, .3s) ease-out 8s forwards; }
+.boot-stuck[data-now] > * { animation-delay: 0s; }
+.boot-stuck::before { content: ""; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); opacity: 0; animation: boot-show var(--duration-move, .3s) ease-out .3s forwards, spin .8s linear infinite; }
+.boot-stuck[data-now]::before { display: none; }
 .boot-stuck p { margin: 0; max-width: 34em; }
 @keyframes boot-show { to { opacity: 1; } }
 .display { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; }
@@ -469,3 +472,10 @@ select.pinput { cursor: pointer; }
 .avmenu-btn[data-fresh] { position: relative; }
 .avmenu-btn[data-fresh]::after { content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
 .avmenu-new { color: var(--bad); }
+
+@media (max-width: 420px) {
+  .sentence { font-size: 22px; }
+  .blank.date { height: auto; min-height: 46px; max-width: 100%; padding: 6px 10px; text-align: left; }
+  .date-shown { white-space: normal; line-height: 1.25; font-size: 20px; }
+  .blank input, .blank select { font-size: 20px; }
+}

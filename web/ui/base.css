@@ -42,8 +42,6 @@ svg { display: block; flex: none; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand .logo { display: block; flex: none; width: 32px; height: 32px; border-radius: 50%; }
 
-.beta-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 6px; border-radius: var(--radius-pill); background: var(--sun-soft); border: 1px solid var(--sun); font-family: var(--font-mono); font-weight: 700; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); white-space: nowrap; vertical-align: middle; }
-
 .mai { white-space: nowrap; }
 .mai-name { font-weight: 800; background: linear-gradient(100deg, var(--accent) 0%, var(--sun) 45%, var(--accent) 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 .3em color-mix(in srgb, var(--accent) 50%, transparent)); animation: mai-shine 3.2s linear infinite; }
 @keyframes mai-shine { from { background-position: 120% 0; } to { background-position: -100% 0; } }

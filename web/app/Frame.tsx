@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BetaTag, Icon, Wordmark, type Section } from "../ui/ui.tsx";
+import { Icon, Wordmark, type Section } from "../ui/ui.tsx";
 import { linkProps, useLocation } from "../ui/router.ts";
 import { useT, type Lang } from "./i18n.ts";
 import { useMe, useTheme } from "./main.tsx";
@@ -64,6 +64,10 @@ function AvatarMenu({ name, here, unread }: {
               <button type="button" role="radio" aria-checked={seg(theme === "dark")} aria-label={t.darkMode} onClick={() => setTheme("dark")}><Icon name="moon" size={15}/></button>
             </span>
           </div>
+          
+          <a className="avmenu-row avmenu-link" role="menuitem" {...linkProps("/mock")} onClick={(e) => { setOpen(false); linkProps("/mock").onClick?.(e); }}>
+            <span>{t.mockExam}</span><Icon name="chevronRight" size={18}/>
+          </a>
           <a className="avmenu-row avmenu-link" role="menuitem" {...linkProps("/messages")} onClick={(e) => { setOpen(false); linkProps("/messages").onClick?.(e); }} data-fresh={unread ? "" : undefined}>
             <span>{t.messages}{unread ? <b className="avmenu-new"> · {t.messagesNew}</b> : null}</span><Icon name="chevronRight" size={18}/>
           </a>
@@ -198,14 +202,14 @@ export function Frame({ children, mode = "app", band }: {
       </nav>
 
       <header className="topbar">
-        <a className="brand" href="/about" aria-label={t.aboutSite}><img className="logo" src="/app-icon.svg" alt="" width="30" height="30"/><Wordmark /><BetaTag lang={lang}/></a>
+        <a className="brand" href="/about" aria-label={t.aboutSite}><img className="logo" src="/app-icon.svg" alt="" width="30" height="30"/><Wordmark /></a>
         <span className="spacer"/>
         <AvatarMenu name={me?.name ?? null} here={here} unread={unread}/>
       </header>
 
       <div className="frame-main">
         
-        {mode === "app" && <div className="frame-top"><a className="frame-mark" href="/about" aria-label={t.aboutSite} title={t.aboutSite}><Wordmark /><BetaTag lang={lang}/></a></div>}
+        {mode === "app" && <div className="frame-top"><a className="frame-mark" href="/about" aria-label={t.aboutSite} title={t.aboutSite}><Wordmark /></a></div>}
         {band}
         <main id="main" className={`page-app mode-${mode}`}>{children}</main>
       </div>

@@ -28,7 +28,7 @@
     var descEN = descEl ? descEl.content : "";
     var root = document.documentElement;
     var titleFR = root.dataset.titleFr || "tcf.monster — préparez le TCF Canada, gratuitement";
-    var descFR = root.dataset.descFr || "Les quatre épreuves du TCF Canada, gratuitement : 86 examens chronométrés, un examen blanc complet, un entraînement de A1 à C2 avec une explication pour chaque réponse, et Monster AI pour l'écrit et l'oral.";
+    var descFR = root.dataset.descFr || "Les quatre épreuves du TCF Canada, gratuitement : 88 examens chronométrés, un examen blanc complet, un entraînement de A1 à C2 avec une explication pour chaque réponse, et Monster AI pour l'écrit et l'oral.";
     function setLang(lang) {
         var dict = lang === "en" ? window.EN : null;
         document.documentElement.lang = lang;
@@ -39,6 +39,8 @@
             document.title = lang === "en" ? titleEN : titleFR;
             descEl.content = lang === "en" ? descEN : descFR;
         }
+        else if (root.dataset.titleFr)
+            document.title = lang === "en" ? titleEN : titleFR;
         if (pill) {
             pill.dataset.lang = lang;
             pill.querySelectorAll("[data-set-lang]").forEach(function (b) {
@@ -52,6 +54,7 @@
             });
         }
         store.set("lang", lang);
+        document.documentElement.removeAttribute("data-lang-pending");
         paintTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     }
     if (pill) {
@@ -91,6 +94,18 @@
     }
     else {
         setLang(store.get("lang") === "fr" ? "fr" : "en");
+    }
+    if (/[?&]deleted\b/.test(location.search)) {
+        var toast = document.createElement("div");
+        toast.className = "site-toast";
+        toast.setAttribute("role", "status");
+        toast.textContent = document.documentElement.lang === "en" ? "Account deleted" : "Compte supprimé";
+        document.body.appendChild(toast);
+        setTimeout(function () { toast.remove(); }, 4000);
+        try {
+            history.replaceState(null, "", location.pathname + location.hash);
+        }
+        catch (e) { }
     }
     var don = document.querySelector("form.don");
     if (don) {

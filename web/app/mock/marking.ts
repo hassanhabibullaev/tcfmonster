@@ -149,7 +149,21 @@ async function mark(sessionId: string, drafts: Record<string, string>, lang: Lan
                     setTask(sessionId, task.taskNo, { status: "done", score20: out.score20 });
                 }
                 else {
-                    const out = await finishTask(sessionId, task.taskNo, task.durationS ?? 0, LISTENING_TIMEOUT_MS);
+                    let out: {
+                        score20: number;
+                    };
+                    try {
+                        out = await finishTask(sessionId, task.taskNo, task.durationS ?? 0, LISTENING_TIMEOUT_MS);
+                    }
+                    catch (e) {
+                        if ((e as {
+                            code?: string;
+                        }).code === "done") {
+                            setTask(sessionId, task.taskNo, { status: "done" });
+                            continue;
+                        }
+                        throw e;
+                    }
                     setTask(sessionId, task.taskNo, { status: "done", score20: out.score20 });
                 }
             }
@@ -185,7 +199,7 @@ async function mark(sessionId: string, drafts: Record<string, string>, lang: Lan
     r.running = false;
     const stuck = r.state.tasks.some((t) => t.status === "failed" || t.status === "running");
     if (stuck && !r.state.done && !failure?.key && !failure?.away) {
-        const wait = r.tries < RETRY_S.length ? RETRY_S[r.tries] : Math.min(60, failure?.retryInS ?? 60);
+        const wait = failure?.google ? Math.max(60, failure.retryInS) : r.tries < RETRY_S.length ? RETRY_S[r.tries] : Math.min(60, failure?.retryInS ?? 60);
         r.tries++;
         const at = Date.now() + wait * 1000;
         r.state.tasks = r.state.tasks.map((t) => (t.status === "failed" || t.status === "running" ? { ...t, retryAt: at } : t));

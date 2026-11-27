@@ -28,7 +28,7 @@ const fr = {
     transition: (name: string, minutes: string) => `${name} · ${minutes}`, markingCard: "Correction",
     markingTitle: "Correction en cours", marked: "Corrigée", inProgress: "en cours", notMarked: "non évaluée", openProfile: "Ouvrir le profil",
     troubleMark: "La correction n'a pas abouti. Votre travail est enregistré.",
-    overall: (n: number) => `NCLC ${n}`, overallSub: "le plus bas de vos quatre épreuves", overallNone: "Niveau global",
+    overall: (n: number | string) => `NCLC ${n}`, overallSub: "le plus bas de vos quatre épreuves", overallNone: "Niveau global",
     score: "Score", rightAnswers: "Bonnes réponses", nclcWord: "NCLC", cefr: "Niveau", tasksMarked: "Tâches corrigées", of20: "/ 20",
     rightOf: (n: number) => (n === 1 ? "1 bonne réponse sur 39" : `${n} bonnes réponses sur 39`), tasksOf: (n: number) => (n === 1 ? "1 tâche corrigée sur 3" : `${n} tâches corrigées sur 3`), results: "Résultats",
     endedTime: "Temps écoulé", endedAbandon: (name: string) => `Abandonné pendant ${name.toLowerCase()}`, took: (m: number) => `${m} min en tout`,

@@ -5,7 +5,7 @@ import { useT, longDate } from "../i18n.ts";
 import { useMe, useToast } from "../main.tsx";
 import { Locked } from "../pages/Expression.tsx";
 import { serverNow } from "../coce/room/hooks.ts";
-import { abandonMock, currentStage, deleteMock, listMocks, refreshMock, stageEndsAt, testOfStage, useRunningMock, STAGE_SECONDS, type MockRow } from "./api.ts";
+import { abandonMock, currentStage, deleteMock, listMocks, refreshMock, stageEndsAt, testOfStage, useRunningMock, STAGE_SECONDS, type MockRow, nclcText } from "./api.ts";
 import { useMockWords } from "./words.ts";
 import "./mock.css";
 const nclcOf = (n: number | null | undefined) => (n == null ? null : Math.max(3, n));
@@ -94,10 +94,10 @@ export function MockPage() {
                     <span className="hist-main">
                       <strong>{longDate(m.startedAt.slice(0, 10), lang)}</strong>
                       <span className="mk-row-chips">
-                        {(["co", "ce", "ee", "eo"] as const).map((t) => { const n = nclcOf(r?.[t]?.nclc ?? (r?.[t] ? 3 : null)); return <Chip key={t} tone={n == null ? "new" : "muted"}>{t.toUpperCase()} {n == null ? "—" : n}</Chip>; })}
+                        {(["co", "ce", "ee", "eo"] as const).map((t) => { const n = nclcOf(r?.[t]?.nclc ?? (r?.[t] ? 3 : null)); return <Chip key={t} tone={n == null ? "new" : "muted"}>{t.toUpperCase()} {n == null ? "—" : nclcText(n)}</Chip>; })}
                       </span>
                     </span>
-                    {m.status === "abandoned" ? <Chip tone="bad">{w.abandoned}</Chip> : m.status === "marking" || !over ? <Chip tone="amber">{m.status === "marking" ? w.marking : w.running}</Chip> : r?.overall != null ? <Chip tone="accent">NCLC {r.overall}</Chip> : null}
+                    {m.status === "abandoned" ? <Chip tone="bad">{w.abandoned}</Chip> : m.status === "marking" || !over ? <Chip tone="amber">{m.status === "marking" ? w.marking : w.running}</Chip> : r?.overall != null ? <Chip tone="accent">NCLC {nclcText(r.overall)}</Chip> : null}
                     <Icon name="arrowRight" size={16} className="muted desk-only"/><Icon name="chevronRight" size={18} className="muted mob-only"/>
                   </a>
                   {over && <button type="button" className="hist-del" aria-label={w.deleteOne} title={w.deleteOne} onClick={() => setDel(m)}><Icon name="x" size={16}/></button>}

@@ -91,3 +91,4 @@ export function useRunningMock(on = true, every = 120000) {
     const set = useCallback((mock: MockRow | null) => setState({ mock, loaded: true }), []);
     return { ...state, reload: load, set };
 }
+export const nclcText = (n: number | null | undefined) => { const v = n == null ? 3 : Math.max(3, n); return v < 4 ? "< 4" : String(v); };

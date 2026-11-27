@@ -3,6 +3,7 @@ import { linkProps } from "../../ui/router.ts";
 import { useT, longDate } from "../i18n.ts";
 import type { Stats } from "../../../shared/stats.ts";
 import { useMockWords } from "./words.ts";
+import { nclcText } from "./api.ts";
 import "./mock.css";
 export function MockCard({ mocks }: {
     mocks: Stats["mocks"];
@@ -14,11 +15,11 @@ export function MockCard({ mocks }: {
       <div className="mk-card-text">
         <h2 id="mk-card-title"><span className="mk-card-tile"><Icon name="mock" size={18}/></span>{w.title}</h2>
         {mocks.count ? (<>
-            <p className="mk-card-line"><b>{w.cardCount(mocks.count)}</b>{mocks.best != null && <> · {w.cardBest} <b>NCLC {mocks.best}</b></>}</p>
-            {last && <p className="mk-card-line-m mob-only">{w.cardCount(mocks.count)} · {w.cardLast} NCLC {Math.max(3, Math.min(...(["co", "ce", "ee", "eo"] as const).map((t) => last.nclc[t] ?? 3)))}</p>}
+            <p className="mk-card-line"><b>{w.cardCount(mocks.count)}</b>{mocks.best != null && <> · {w.cardBest} <b>NCLC {nclcText(mocks.best)}</b></>}</p>
+            {last && <p className="mk-card-line-m mob-only">{w.cardCount(mocks.count)} · {w.cardLast} NCLC {nclcText(Math.min(...(["co", "ce", "ee", "eo"] as const).map((t) => last.nclc[t] ?? 3)))}</p>}
             {last && (<p className="mk-card-last">
                 <span className="muted small">{w.cardLast} · {longDate(last.at.slice(0, 10), lang)}</span>
-                <span className="mk-row-chips">{(["co", "ce", "ee", "eo"] as const).map((t) => <Chip key={t} tone={last.nclc[t] == null ? "new" : "muted"}>{t.toUpperCase()} {last.nclc[t] == null ? "—" : Math.max(3, last.nclc[t]!)}</Chip>)}</span>
+                <span className="mk-row-chips">{(["co", "ce", "ee", "eo"] as const).map((t) => <Chip key={t} tone={last.nclc[t] == null ? "new" : "muted"}>{t.toUpperCase()} {last.nclc[t] == null ? "—" : nclcText(last.nclc[t])}</Chip>)}</span>
               </p>)}
           </>) : <p className="mk-card-line muted">{w.none}</p>}
       </div>

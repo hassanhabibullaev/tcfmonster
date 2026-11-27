@@ -1,5 +1,5 @@
 import { markWriting, within } from "./browser-score";
-import { getWork, putWork, workOfSession } from "./work";
+import { askToKeepData, getWork, putWork, workOfSession } from "./work";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Button, TacheTag, Empty } from "../../ui/ui";
 import { WRITING, wordCount, type PromptView, type SessionSummary, type StartedSession, type TaskNo } from "./types";
@@ -62,14 +62,21 @@ export function EcritRunner({ session: s, startedAtMs, kind, lang, onExit, mock 
     const [pending, setPending] = useState<Pending>({});
     const [failures, setFailures] = useState<Record<number, Failure>>({});
     const untimed = !mock && isUntimed(s.sessionId);
-    const [left, setLeft] = useState(untimed ? Math.max(0, (Date.now() - startedAtMs) / 1000) : s.totalSeconds);
+    const spentKey = `tcfm-spent-${s.sessionId}`;
+    const spent = useRef<number>((() => { try {
+        return Math.max(0, Number(localStorage.getItem(spentKey)) || 0);
+    }
+    catch {
+        return 0;
+    } })());
+    const [left, setLeft] = useState(untimed ? spent.current : s.totalSeconds);
     const [hydrated, setHydrated] = useState(false);
     const [away, setAway] = useState(false);
     const [elsewhere, setElsewhere] = useState(false);
     const [saved, setSaved] = useState(false);
     const [folded, setFolded] = useState(false);
     const endAt = useRef(mock ? (mock.endsAt ?? Infinity) : startedAtMs + s.totalSeconds * 1000);
-    const now = mock ? serverNow : Date.now;
+    const now = serverNow;
     const waiting = !!mock && mock.endsAt == null;
     useEffect(() => { if (mock)
         endAt.current = mock.endsAt ?? Infinity; }, [mock]);
@@ -184,7 +191,7 @@ export function EcritRunner({ session: s, startedAtMs, kind, lang, onExit, mock 
     const score = useCallback(async (taskNo: TaskNo, prompt: PromptView, body: string) => {
         setPending((p) => ({ ...p, [taskNo]: "running" }));
         try {
-            const d = await within(markWriting(s.sessionId, taskNo, body, (Date.now() - startedAtMs) / 1000, true), SCORING_TIMEOUT_MS);
+            const d = await within(markWriting(s.sessionId, taskNo, body, untimed ? spent.current : (serverNow() - startedAtMs) / 1000, true), SCORING_TIMEOUT_MS);
             const view: TaskView = { taskNo, sessionId: s.sessionId, prompt, responseText: body, wordCount: wordCount(body), score20: d.score20, level: d.level, nclc: d.nclc, feedbackJson: d.evaluation ? JSON.stringify(d.evaluation) : null, detailJson: d.detail ? JSON.stringify(d.detail) : null };
             setResults((x) => ({ ...x, [taskNo]: view }));
             if (d.summary)
@@ -200,7 +207,7 @@ export function EcritRunner({ session: s, startedAtMs, kind, lang, onExit, mock 
             setFailures((x) => ({ ...x, [taskNo]: f }));
             setPending((p) => ({ ...p, [taskNo]: "failed" }));
         }
-    }, [s.sessionId, startedAtMs, lang]);
+    }, [s.sessionId, startedAtMs, lang, untimed]);
     const go = useCallback((to: number) => {
         if (to === idx || to < 0 || to >= s.tasks.length)
             return;
@@ -237,7 +244,20 @@ export function EcritRunner({ session: s, startedAtMs, kind, lang, onExit, mock 
             return;
         }
         if (untimed) {
-            const id = setInterval(() => setLeft(Math.max(0, (Date.now() - startedAtMs) / 1000)), 1000);
+            let last = Date.now();
+            const id = setInterval(() => {
+                const t = Date.now();
+                const d = Math.min(5, Math.max(0, (t - last) / 1000));
+                last = t;
+                if (document.visibilityState === "visible") {
+                    spent.current += d;
+                    try {
+                        localStorage.setItem(spentKey, String(Math.round(spent.current)));
+                    }
+                    catch { }
+                }
+                setLeft(spent.current);
+            }, 1000);
             return () => clearInterval(id);
         }
         const id = setInterval(() => {
@@ -247,12 +267,13 @@ export function EcritRunner({ session: s, startedAtMs, kind, lang, onExit, mock 
                 finishRef.current();
         }, 250);
         return () => clearInterval(id);
-    }, [done, hall, hydrated, away, elsewhere, now, waiting, s.totalSeconds, untimed, startedAtMs]);
+    }, [done, hall, hydrated, away, elsewhere, now, waiting, s.totalSeconds, untimed, spentKey]);
     useEffect(() => {
         if (!hydrated || done || hall)
             return;
-        return claimRoom(() => { setConfirm(false); setElsewhere(true); }, "writing");
-    }, [hydrated, done, hall]);
+        return claimRoom(() => { setConfirm(false); setElsewhere(true); }, "writing", s.sessionId);
+    }, [hydrated, done, hall, s.sessionId]);
+    useEffect(() => { askToKeepData(); }, []);
     if (hall)
         return <Hallway title={w.ee} sub={untimed ? w.untimed : w.minutes(Math.round(s.totalSeconds / 60))} ai onDone={() => setHall(false)} lang={lang}/>;
     if (!hydrated)

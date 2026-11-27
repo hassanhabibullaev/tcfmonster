@@ -160,6 +160,12 @@ type TaskData = {
     versionsJson?: string | null;
 };
 async function taskOf(sessionId: string, taskNo: number): Promise<TaskData> {
+    return (await taskAndSummary(sessionId, taskNo)).task;
+}
+async function taskAndSummary(sessionId: string, taskNo: number): Promise<{
+    task: TaskData;
+    summary: SessionSummary | null;
+}> {
     let d;
     try {
         d = await loadSession(sessionId);
@@ -173,8 +179,18 @@ async function taskOf(sessionId: string, taskNo: number): Promise<TaskData> {
     const t = d.tasks.find((x) => x.taskNo === taskNo);
     if (!t)
         throw new AiError("tâche introuvable", 404, "not_found");
-    return t;
+    return { task: t, summary: safe<SessionSummary | null>(d.session.summaryJson, null) };
 }
+async function alreadyMarked(sessionId: string, taskNo: number): Promise<{
+    task: TaskData;
+    summary: SessionSummary | null;
+} | null> {
+    const r = await taskAndSummary(sessionId, taskNo);
+    return r.task.status === "done" && r.task.score20 != null ? r : null;
+}
+const isDone = (e: unknown) => (e as {
+    code?: string;
+})?.code === "done";
 const promptOf = (t: TaskData) => JSON.parse(t.promptJson) as GeneratedPrompt;
 const safe = <T>(s: string | null | undefined, d: T): T => { try {
     return s ? (JSON.parse(s) as T) : d;
@@ -211,10 +227,9 @@ export function markWriting(sessionId: string, taskNo: TaskNo, text: string, ela
     return p;
 }
 async function markWritingNow(sessionId: string, taskNo: TaskNo, text: string, elapsedS: number, exact: boolean): Promise<WritingResult> {
-    const task = await taskOf(sessionId, taskNo);
-    if (task.status === "done" && task.score20 != null) {
-        return { evaluation: safe<Evaluation | null>(task.feedbackJson, null), detail: safe<Detail | null>(task.detailJson, null), score20: task.score20, level: task.level ?? "", nclc: task.nclc ?? 0, summary: null };
-    }
+    const { task, summary } = await taskAndSummary(sessionId, taskNo);
+    if (task.status === "done" && task.score20 != null)
+        return writingDone(task, summary);
     const body = exact || text.trim() ? text : task.responseText ?? "";
     if (body !== (task.responseText ?? "") && (body.trim() || task.responseText != null))
         await putWork(sessionId, taskNo, { text: body });
@@ -231,14 +246,24 @@ async function markWritingNow(sessionId: string, taskNo: TaskNo, text: string, e
     if (!again)
         worked();
     await putWork(sessionId, taskNo, { text: body, evaluation: r.evaluation ? JSON.stringify(r.evaluation) : null, ...(r.detail ? { detail: JSON.stringify(r.detail) } : {}) });
-    const saved = await store<{
+    let saved: {
         score20: number;
         level: string;
         nclc: number;
         summary: SessionSummary | null;
-    }>("/result", { sessionId, taskNo, wordCount: wordCount(body), elapsedS, score20: r.score20, marks: r.evaluation ? marksOf("writing", taskNo, r.evaluation) : null });
+    };
+    try {
+        saved = await store("/result", { sessionId, taskNo, wordCount: wordCount(body), elapsedS, score20: r.score20, marks: r.evaluation ? marksOf("writing", taskNo, r.evaluation) : null });
+    }
+    catch (e) {
+        const was = isDone(e) ? await alreadyMarked(sessionId, taskNo) : null;
+        if (was)
+            return writingDone(was.task, was.summary);
+        throw e;
+    }
     return { evaluation: r.evaluation, detail: r.detail, score20: saved.score20, level: saved.level, nclc: saved.nclc, summary: saved.summary };
 }
+const writingDone = (task: TaskData, summary: SessionSummary | null): WritingResult => ({ evaluation: safe<Evaluation | null>(task.feedbackJson, null), detail: safe<Detail | null>(task.detailJson, null), score20: task.score20!, level: task.level ?? "", nclc: task.nclc ?? 0, summary });
 export type SpeakingResult = {
     evaluation: Evaluation | null;
     detail?: unknown | null;
@@ -248,11 +273,21 @@ export type SpeakingResult = {
     transcript: Turn[];
     summary: SessionSummary | null;
 };
-export async function markSpeaking(sessionId: string, taskNo: TaskNo, durationS: number): Promise<SpeakingResult> {
-    const task = await taskOf(sessionId, taskNo);
-    if (task.status === "done" && task.score20 != null) {
-        return { evaluation: safe<Evaluation | null>(task.feedbackJson, null), score20: task.score20, level: task.level ?? "", nclc: task.nclc ?? 0, transcript: safe<Turn[]>(task.turnsJson, []), summary: null };
-    }
+const speakingRuns = new Map<string, Promise<SpeakingResult>>();
+export function markSpeaking(sessionId: string, taskNo: TaskNo, durationS: number): Promise<SpeakingResult> {
+    const id = `${sessionId}:${taskNo}`;
+    const on = speakingRuns.get(id);
+    if (on)
+        return on;
+    const p = markSpeakingNow(sessionId, taskNo, durationS).finally(() => speakingRuns.delete(id));
+    speakingRuns.set(id, p);
+    return p;
+}
+const speakingDone = (task: TaskData, summary: SessionSummary | null): SpeakingResult => ({ evaluation: safe<Evaluation | null>(task.feedbackJson, null), score20: task.score20!, level: task.level ?? "", nclc: task.nclc ?? 0, transcript: safe<Turn[]>(task.turnsJson, []), summary });
+async function markSpeakingNow(sessionId: string, taskNo: TaskNo, durationS: number): Promise<SpeakingResult> {
+    const { task, summary } = await taskAndSummary(sessionId, taskNo);
+    if (task.status === "done" && task.score20 != null)
+        return speakingDone(task, summary);
     const clips: {
         clipId: string;
         audio: Blob;
@@ -273,12 +308,21 @@ export async function markSpeaking(sessionId: string, taskNo: TaskNo, durationS:
     await putWork(sessionId, taskNo, { turns: r.turns, evaluation: r.evaluation ? JSON.stringify(r.evaluation) : null });
     if (taskNo === 1)
         rememberAsked(r.asked);
-    const saved = await store<{
+    let saved: {
         score20: number;
         level: string;
         nclc: number;
         summary: SessionSummary | null;
-    }>("/result", { sessionId, taskNo, durationS, score20: r.score20, marks: r.evaluation ? marksOf("speaking", taskNo, r.evaluation) : null });
+    };
+    try {
+        saved = await store("/result", { sessionId, taskNo, durationS, score20: r.score20, marks: r.evaluation ? marksOf("speaking", taskNo, r.evaluation) : null });
+    }
+    catch (e) {
+        const was = isDone(e) ? await alreadyMarked(sessionId, taskNo) : null;
+        if (was)
+            return speakingDone(was.task, was.summary);
+        throw e;
+    }
     return { evaluation: r.evaluation, score20: saved.score20, level: saved.level, nclc: saved.nclc, transcript: r.turns, summary: saved.summary };
 }
 export async function markDetail(sessionId: string, taskNo: TaskNo): Promise<Detail> {

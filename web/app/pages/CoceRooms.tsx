@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { coExamMinutes } from "../../../shared/co-pacing.ts";
 import { Frame } from "../Frame.tsx";
 import { Empty, Button } from "../../ui/ui.tsx";
 import { go, replace } from "../../ui/router.ts";
@@ -23,6 +24,16 @@ export function PracticeRoute({ section, level }: {
     const show = (new URLSearchParams(location.search).get("show") ?? "").split(",").filter((t): t is Tone => (TONES as string[]).includes(t));
     return (<Frame mode="room">
       <PracticeRoom section={section} level={level} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} show={show.length ? show : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
+    </Frame>);
+}
+export function SeriesRoute({ section, exam }: {
+    section: Section;
+    exam: number;
+}) {
+    const { lang } = useT();
+    const { me, update } = useMe();
+    return (<Frame mode="room">
+      <PracticeRoom section={section} level="A1" series={exam} lang={lang} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/exam/${exam}`)}/>
     </Frame>);
 }
 type SalleState = {
@@ -115,7 +126,7 @@ export function ExamSalle({ section, exam }: {
         return <Frame mode="room"><div className="section-page room-missing"><Empty icon={section} title={t.roomNotFound}><Button size="sm" onClick={() => go(`/${section}`)}>{t.sectionNames[section]}</Button></Empty></div></Frame>;
     }
     if (st.step === "hall") {
-        return <Frame mode="exam"><Hallway title={rw[section]} sub={`${DURATION_MIN[section]} min`} onDone={() => void start()} lang={lang}/></Frame>;
+        return <Frame mode="exam"><Hallway title={rw[section]} sub={`${section === "co" ? coExamMinutes(exam) : DURATION_MIN[section]} min`} onDone={() => void start()} lang={lang}/></Frame>;
     }
     if (st.step === "looking" || st.step === "starting") {
         return (<Frame mode="exam">

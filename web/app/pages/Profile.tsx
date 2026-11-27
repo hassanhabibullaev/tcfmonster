@@ -7,21 +7,21 @@ import { replace } from "../../ui/router.ts";
 import { useT, longDate } from "../i18n.ts";
 import { useMe, useToast } from "../main.tsx";
 import { api, ApiError, stretch, strength } from "../api.ts";
-import { KeyPanel } from "./KeySheet.tsx";
+import { KeyPanel, KeySheet } from "./KeySheet.tsx";
 import { CodeBoxes, PasswordInput, Strength } from "./AuthInputs.tsx";
 import { Field } from "./AuthShell.tsx";
 import { Calendar, CalendarPop } from "../Calendar.tsx";
 import { flush, forgetDevice } from "../coce/store.ts";
 import "./profile.css";
 const TARGETS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
-type SheetName = null | "delete" | "code" | "removeKey" | "password" | "signOut";
+type SheetName = null | "delete" | "code" | "removeKey" | "replaceKey" | "password" | "signOut";
 const SW = {
     fr: {
         title: "Réglages", profile: "Profil", account: "Compte", key: "Clé Gemini",
         name: "Prénom", target: "Objectif", targetHelp: "le niveau NCLC que vous visez", date: "Date de l'examen", notRegistered: "pas encore inscrit·e",
         email: "E-mail", password: "Mot de passe", passwordHelp: "changé avec un code envoyé par e-mail", passwordSet: "••••••••",
         keyStatus: "État",
-        change: "Modifier", save: "Enregistrer", cancel: "Annuler", remove: "Retirer", signOut: "Se déconnecter", signOutKeep: "Garder mon travail ici", signOutErase: "Tout effacer de cet appareil", delete: "Supprimer le compte", deleteShort: "Supprimer",
+        change: "Modifier", save: "Enregistrer", cancel: "Annuler", remove: "Retirer", replace: "Remplacer", replaceKey: "Remplacer la clé", signOut: "Se déconnecter", signOutKeep: "Garder mon travail ici", signOutErase: "Tout effacer de cet appareil", delete: "Supprimer le compte", deleteShort: "Supprimer",
         keyWhyShort1: "", keyWhyShort2: " tourne sur Gemini avec votre clé gratuite, gardée dans ce navigateur.",
         keyWhy1: "L'examinatrice de l'expression orale et la correction de vos textes, c'est ", keyWhy2: ", propulsé par Gemini, l'IA de Google. Votre propre clé gratuite le fait tourner : elle reste dans ce navigateur et ne va qu'à Google, pour vos séances. Sans elle, l'expression écrite et orale se verrouillent.",
         pwTitle: "Nouveau mot de passe", pwLead: (e: string) => `Un code a été envoyé à ${e}.`, pwGet: "Recevoir un code", newPw: "Nouveau mot de passe · 8 caractères ou plus", pwSaved: "Mot de passe changé",
@@ -31,7 +31,7 @@ const SW = {
         name: "First name", target: "Goal", targetHelp: "the NCLC level you aim for", date: "Exam date", notRegistered: "not registered yet",
         email: "E-mail", password: "Password", passwordHelp: "changed with a code sent by e-mail", passwordSet: "••••••••",
         keyStatus: "Status",
-        change: "Change", save: "Save", cancel: "Cancel", remove: "Remove", signOut: "Sign out", signOutKeep: "Keep my work here", signOutErase: "Erase everything from this device", delete: "Delete account", deleteShort: "Delete",
+        change: "Change", save: "Save", cancel: "Cancel", remove: "Remove", replace: "Replace", replaceKey: "Replace the key", signOut: "Sign out", signOutKeep: "Keep my work here", signOutErase: "Erase everything from this device", delete: "Delete account", deleteShort: "Delete",
         keyWhyShort1: "", keyWhyShort2: " runs on Gemini with your free key, kept in this browser.",
         keyWhy1: "The speaking examiner and the marking of your texts are ", keyWhy2: ", powered by Gemini, Google's AI. Your own free key runs it: it stays in this browser and goes only to Google, for your sessions. Without it, writing and speaking lock.",
         pwTitle: "New password", pwLead: (e: string) => `A code was sent to ${e}.`, pwGet: "Get a code", newPw: "New password · 8 characters or more", pwSaved: "Password changed",
@@ -119,8 +119,7 @@ export function Profile() {
             await forgetMocksHere().catch(() => { });
             forgetAskedHere();
             signedOut();
-            replace("/sign-in");
-            say(t.accountDeleted);
+            location.replace("/?deleted");
         }
         catch (e) {
             const d = e instanceof ApiError ? e.data : {};
@@ -208,14 +207,20 @@ export function Profile() {
     </>);
     const key = me.gemini_status === "none" ? <KeyPanel onSaved={() => say(t.keyOk)}/> : (<>
       <p className="skey-why"><span className="desk-only">{w.keyWhy1}<MonsterAI />{w.keyWhy2}</span><span className="mob-only">{w.keyWhyShort1}<MonsterAI />{" "}{w.keyWhyShort2.trim()}</span></p>
-      <Row label={w.keyStatus} value={keyChip} action={<Button size="sm" kind="quiet" className="skey-remove" onClick={() => setSheet("removeKey")}><span className="desk-only">{t.keyRemove}</span><span className="mob-only">{w.remove}</span></Button>}/>
+      
+      <Row label={w.keyStatus} value={keyChip} action={<>
+        {me.gemini_status !== "ok" && <Button size="sm" kind="quiet" className="skey-remove" onClick={() => setSheet("replaceKey")}><span className="desk-only">{w.replaceKey}</span><span className="mob-only">{w.replace}</span></Button>}
+        <Button size="sm" kind="quiet" className="skey-remove" onClick={() => setSheet("removeKey")}><span className="desk-only">{t.keyRemove}</span><span className="mob-only">{w.remove}</span></Button>
+      </>}/>
     </>);
     const sheets = (<>
       <Sheet open={sheet === "removeKey"} title={t.keyRemoveTitle} onClose={() => setSheet(null)} actions={<>
         <Button onClick={() => setSheet(null)}>{t.cancel}</Button>
         <Button kind="danger" onClick={() => { forgetKeyHere(); setSheet(null); }}>{t.keyRemove}</Button>
       </>}><p>{t.keyRemoveBody}</p></Sheet>
+      <KeySheet open={sheet === "replaceKey"} onClose={() => setSheet(null)} onSaved={() => say(t.keyOk)}/>
       <Sheet open={sheet === "signOut"} title={w.signOut} onClose={() => setSheet(null)} actions={<>
+        <Button disabled={busy} onClick={() => setSheet(null)}>{t.cancel}</Button>
         <Button kind="primary" busy={busy} onClick={() => void signOut(false)}>{w.signOutKeep}</Button>
         <Button kind="danger" busy={busy} onClick={() => void signOut(true)}>{w.signOutErase}</Button>
       </>}/>

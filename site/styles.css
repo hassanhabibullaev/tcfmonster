@@ -201,6 +201,8 @@ p { margin: 0; }
 .changes h3.kind-new::before { content: "✨"; }
 .changes h3.kind-fix::before { content: "🛠"; }
 .changes h3.kind-q::before { content: "✅"; }
+.changes h3.kind-end { background: var(--ok-soft); }
+.changes h3.kind-end::before { content: "🎉"; }
 .changes h3.kind + ul { list-style: none; padding-left: 0; }
 .changes h3.kind + ul li { position: relative; padding-left: 18px; }
 .changes h3.kind + ul li::before { content: "•"; position: absolute; left: 4px; color: var(--ink-muted); }
@@ -239,8 +241,6 @@ footer { border-top: 1px solid var(--line); }
 .wordmark .dot { color: var(--accent); }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand .logo { display: block; flex: none; width: 32px; height: 32px; border-radius: 50%; }
-
-.beta-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 6px; border-radius: var(--radius-pill); background: var(--sun-soft); border: 1px solid var(--sun); font-family: var(--font-mono); font-weight: 700; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); white-space: nowrap; vertical-align: middle; }
 
 .mai { white-space: nowrap; }
 .mai-name { font-weight: 800; background: linear-gradient(100deg, var(--accent) 0%, var(--sun) 45%, var(--accent) 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 .3em color-mix(in srgb, var(--accent) 50%, transparent)); animation: mai-shine 3.2s linear infinite; }
@@ -375,3 +375,8 @@ footer { border-top: 1px solid var(--line); }
 }
 
 .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+
+html[data-lang-pending] body { visibility: hidden; animation: lang-reveal 0s linear 1s forwards; }
+@keyframes lang-reveal { to { visibility: visible; } }
+
+.site-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); font-weight: 700; font-size: 14px; box-shadow: var(--shadow-float); }

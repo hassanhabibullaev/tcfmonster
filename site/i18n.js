@@ -1,5 +1,5 @@
 window.EN = {
-    skip: "Skip to content", beta: "Beta",
+    skip: "Skip to content",
     navLabel: "Main navigation",
     navTests: "The tests", navMock: "Mock exam", navFree: "Free", navFaq: "Questions",
     signIn: "Sign in", ctaShort: "Start", dashboard: "My dashboard",
@@ -59,6 +59,7 @@ window.EN = {
     footTag: "The TCF Canada, free, for everyone.",
     footSite: "The site", footInfo: "Information",
     terms: "Terms of use", privacy: "Privacy", changesLink: "What's new", contact: "Contact", source: "Source code",
+    nfTitle: "This page does not exist.", nfBody: "The monster may have eaten it.", nfBack: "Back to the home page",
     merciTitle: "Thank you!", merciBody: "Your gift keeps tcf.monster online, free, for everyone.", merciBack: "Back to tcf.monster",
     disclaimer: "tcf.monster is not affiliated with France Éducation international. TCF is a trademark of France Éducation international."
 };
@@ -100,7 +101,7 @@ Object.assign(window.EN, {
 });
 Object.assign(window.EN, {
     "chg1": "What's new",
-    "chg2": "Every tcf.monster release, what it fixes and what it adds. See a mistake in a question? Press « Report a problem » under the question. A technical issue? Write to us on Telegram: <a href=\"https://t.me/tcfmonsteradmin\" rel=\"noopener\">@tcfmonsteradmin</a>.",
+    "chg2": "Every tcf.monster release, what it fixes and what it adds. See a mistake in a question? Press « Report a problem », at the top right of the question (in ⋯ on a phone). A technical issue? Write to us on Telegram: <a href=\"https://t.me/tcfmonsteradmin\" rel=\"noopener\">@tcfmonsteradmin</a>.",
     "chg3": "30 October 2026 · your reports",
     "chg4": "5 technical bugs, 9 content mistakes, 2 new features you asked for. Thank you to everyone who wrote to us.",
     "chg5": "Technical bugs",
@@ -118,6 +119,19 @@ Object.assign(window.EN, {
     "chg17": "New features you asked for",
     "chg18": "« Autoplay » in listening practice: the recording starts by itself at each question.",
     "chg19": "« Start over » a whole level at once, on the list of levels.",
+    "chg74": "<span class=\"rel-date\">27 November 2026</span>A big update: tcf.monster is out of beta",
+    "chg75": "The most annoying bugs fixed, two new features, and the end of the beta.",
+    "chg76": "Bug fixes",
+    "chg77": "<b>The site would not open</b>: about ten of you wrote to us, with screenshots (« This page could not be shown », « No connection »). We fixed the causes we found; if it still happens to you, tell us.",
+    "chg78": "<b>The examiner was far too loud</b>: her voice is softer, and a volume slider is at hand.",
+    "chg79": "<b>Listening exams</b>: the last questions sometimes ran out of time; each series now has the time it needs.",
+    "chg80": "<b>And about forty small bugs</b> that could get in the way while you study.",
+    "chg81": "New",
+    "chg82": "<b>Playback speed</b>: slow down or speed up recordings, from 0.5× to 2×, with the player's « 1× » button.",
+    "chg83": "<b>Free practice</b>: a whole exam series at your own pace, no timer, with the transcript, hint and translation. Exams are now called series.",
+    "chg84": "tcf.monster is out of beta",
+    "chg85": "Since the launch in October, your feedback made possible: <b>more than 85 bugs fixed</b>, <b>45 questions fixed</b> (25 of them in this update, to try again in your practice) and <b>8 new features</b>, plus 8 new exams. Thank you!",
+    "chg86": "<b>And it goes on</b>: report bugs and mistakes in questions, suggest ideas. We will do our best to build them.",
     "chg66": "<span class=\"rel-date\">23 November 2026</span>Listening exam no. 44, filter and Quick mode",
     "chg67": "A new listening exam, two new ways to revise in practice, and 4 questions fixed.",
     "chg68": "New",
@@ -139,7 +153,7 @@ Object.assign(window.EN, {
     "chg28": "12 November 2026 · Messages, and your reports",
     "chg29": "Messages with the team in the app, 4 bugs fixed, 4 questions corrected and 5 repeats merged. Every report we received now has its answer.",
     "chg30": "New",
-    "chg31": "Messages: write to us right in the app (the speech bubble in the bar, or the avatar menu on a phone). Your reports under the questions come there too, each with its number and our answer; a red dot shows an answer you have not read.",
+    "chg31": "Messages: write to us right in the app (the speech bubble in the bar, or the avatar menu on a phone). Your reports on questions come there too, each with its number and our answer; a red dot shows an answer you have not read.",
     "chg32": "Technical bugs",
     "chg33": "Exams in free mode: right or wrong shows as soon as you answer, with the explanations, as in practice. The real exam mode does not change.",
     "chg34": "Free mode starts without the 3 · 2 · 1 countdown.",

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { BackLink } from "../../../ui/ui.tsx";
 import type { Section } from "../bank.ts";
 import { RoomBar, type RoomClock } from "../../room-bar.tsx";
@@ -39,9 +39,19 @@ export type ShellProps = {
     mid?: ReactNode;
     english?: boolean;
     strip?: ReactNode;
+    page?: string;
 };
-export function Shell({ mode, section, onBack, backLabel, title, progress, rail, helps, clock, lang, band, left, right, foot, children, sub, code, subline, more, strip, mid, english }: ShellProps) {
+export function Shell({ mode, section, onBack, backLabel, title, progress, rail, helps, clock, lang, band, left, right, foot, children, sub, code, subline, more, strip, mid, english, page }: ShellProps) {
     const exam = mode === "exam";
+    const body = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const b = body.current;
+        if (!b || page == null)
+            return;
+        for (const el of [b, ...b.querySelectorAll<HTMLElement>(".cr-left, .cr-right, .cr-text")])
+            if (el.scrollTop)
+                el.scrollTop = 0;
+    }, [page]);
     return (<div className="cr" data-mode={mode} data-section={section} data-band={band ? "" : undefined} data-mock={sub ? "" : undefined} data-strip={strip ? "" : undefined} data-english={english || undefined}>
       <RoomBar className="cr-head" lang={lang} time={exam} clock={clock} left={<>
           {onBack && <BackLink onClick={onBack} label={backLabel ?? ""} word={false}/>}
@@ -55,7 +65,7 @@ export function Shell({ mode, section, onBack, backLabel, title, progress, rail,
           {exam && <ProgressBar p={progress}/>}
         </>} centre={<>{!exam && <ProgressBar p={progress}/>}{mid && <span className="cr-title-mid mob-only num">{mid}</span>}</>} right={<>{subline && <span className="cr-title-sub mob-only num">{subline}</span>}{more}</>}/>
       {band && <div className="cr-band" role="status">{band}</div>}
-      <div className="cr-body" data-rail={rail ? "" : undefined}>
+      <div className="cr-body" ref={body} data-rail={rail ? "" : undefined}>
         {rail}
         <section className="cr-left">{left}</section>
         <section className="cr-right">{right}</section>

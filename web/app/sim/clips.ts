@@ -51,8 +51,30 @@ function run<T>(mode: IDBTransactionMode, f: (store: IDBObjectStore) => IDBReque
         }
     }));
 }
-export async function keepClip(c: Omit<Clip, "savedAt">): Promise<void> {
-    await run("readwrite", (s) => s.put({ ...c, savedAt: Date.now() } satisfies Clip));
+export type KeptClip = "ok" | "full" | "none";
+export async function keepClip(c: Omit<Clip, "savedAt">): Promise<KeptClip> {
+    const db = await openDb();
+    if (!db)
+        return "none";
+    return new Promise<KeptClip>((resolve) => {
+        const full = (e: DOMException | null | undefined) => (e?.name === "QuotaExceededError" ? "full" : "none");
+        try {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).put({ ...c, savedAt: Date.now() } satisfies Clip);
+            tx.oncomplete = () => { db.close(); resolve("ok"); };
+            tx.onerror = () => { db.close(); resolve(full(tx.error)); };
+            tx.onabort = () => { db.close(); resolve(full(tx.error)); };
+        }
+        catch (e) {
+            db.close();
+            resolve(full(e as DOMException));
+        }
+    });
+}
+export async function dropSessionClips(sessionId: string): Promise<void> {
+    const keys = (await run("readonly", (s) => s.index("session").getAllKeys(sessionId))) as IDBValidKey[] | null;
+    for (const k of keys ?? [])
+        await run("readwrite", (s) => s.delete(k));
 }
 export async function getClip(clipId: string): Promise<Clip | null> {
     const c = (await run("readonly", (s) => s.get(clipId))) as Clip | null;

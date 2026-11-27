@@ -1,4 +1,5 @@
 import { api } from "./api.ts";
+import { serverNow } from "./coce/room/hooks.ts";
 export type Section = "ee" | "eo";
 export type TaskNo = 1 | 2 | 3;
 export type Kind = "practice" | "exam";
@@ -77,7 +78,7 @@ export async function startExpr(o: {
         }
         catch { }
     }
-    keepStarted(s, Date.now());
+    keepStarted(s, serverNow());
     return s;
 }
 export function publicPrompt(p: Record<string, any>) {

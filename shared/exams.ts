@@ -1,5 +1,6 @@
 export const EXAMS = { co: 44, ce: 44 } as const;
 export type ExamSection = keyof typeof EXAMS;
+export const ORIGINAL_SERIES = 40;
 export const NEW_DAYS = 30;
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function isFresh(added: string | null | undefined, day: string): boolean {

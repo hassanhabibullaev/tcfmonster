@@ -1,5 +1,5 @@
 import type { Lang } from "../i18n.ts";
-import type { Mock, TestStage } from "./api.ts";
+import { nclcText, type Mock, type TestStage } from "./api.ts";
 const INK: [
     number,
     number,
@@ -115,7 +115,7 @@ export async function buildCertificateDoc(input: CertificateInput) {
         }).score} / 699` : `${Math.round((c as {
             score20: number | null;
         }).score20 ?? 0)} / 20`;
-        const nclc = c ? String(Math.max(3, c.nclc ?? 3)) : "—";
+        const nclc = c ? nclcText(c.nclc) : "—";
         y += 26;
         doc.setFont("Nunito", "bold").setFontSize(13).setTextColor(...INK);
         doc.text(w.tests[t], cols[0], y);
@@ -131,7 +131,7 @@ export async function buildCertificateDoc(input: CertificateInput) {
     doc.setFont("Nunito", "bold").setFontSize(10).setTextColor(...MUTED);
     doc.text(w.overall.toUpperCase(), M + 16, y + 20, { charSpace: 0.8 });
     doc.setFont("Fraunces", "bold").setFontSize(24).setTextColor(...INK);
-    doc.text(r.overall != null ? `NCLC ${r.overall}` : "—", M + 16, y + 44);
+    doc.text(r.overall != null ? `NCLC ${nclcText(r.overall)}` : "—", M + 16, y + 44);
     doc.setFont("Nunito", "normal").setFontSize(11).setTextColor(...MUTED);
     doc.text(w.lowest, W - M - 16, y + 44, { align: "right" });
     const H = doc.internal.pageSize.getHeight();

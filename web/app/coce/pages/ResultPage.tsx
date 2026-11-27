@@ -6,9 +6,12 @@ import { longDate, type Lang } from "../../i18n.ts";
 import { api } from "../../api.ts";
 import { LEVELS, POINTS, loadExam, type Key, type Level, type Question } from "./deps.ts";
 import { WORDS } from "./words.ts";
+import { useIndex } from "./practice.ts";
 import { Nclc } from "./SectionPage.tsx";
-import { cefrOf, dayOf, isRunning, sallePath, EXAM_QUESTIONS, type Attempt, type CoceSection } from "./shared.ts";
+import { cefrOf, dayOf, isRunning, sallePath, toMs, EXAM_QUESTIONS, type Attempt, type CoceSection } from "./shared.ts";
 import { Feedback, Options, Passage, Player, Transcript, placementOf, useRoomWords, type PlayerHandle } from "../room/index.ts";
+import { ReportButton } from "../room/Report.tsx";
+const MAX_UNCOUNTED = 3;
 export type ResultPageProps = {
     section: CoceSection;
     exam: number;
@@ -82,13 +85,14 @@ export function ResultPage({ section, exam, attemptId, lang }: ResultPageProps) 
       </div>);
     }
     const score = a.score ?? 0;
+    const counted = a.right != null && a.wrong != null && a.blank != null ? a.right + a.wrong + a.blank : EXAM_QUESTIONS;
     const cells: {
         label: string;
         n: string;
         of?: string;
     }[] = [
         { label: w.score, n: String(a.score ?? "—"), of: "/ 699" },
-        { label: w.rightAnswers, n: String(a.right ?? "—"), of: `/ ${EXAM_QUESTIONS}` },
+        { label: w.rightAnswers, n: String(a.right ?? "—"), of: `/ ${counted}` },
         { label: w.nclcWord, n: a.nclc == null ? "3" : String(a.nclc) },
         { label: w.cefr, n: cefrOf(score) },
     ];
@@ -135,25 +139,31 @@ export function ResultPage({ section, exam, attemptId, lang }: ResultPageProps) 
                 return <button key={f} type="button" className="chip-btn" aria-pressed={filter === f} data-tone={f === "wrong" ? "bad" : undefined} onClick={() => setFilter(f)}>{w.filters[f]} · {n}</button>;
             })}
           </div>
-          <ReviewCards section={section} questions={qs} answers={a.answers ?? {}} attemptId={a.id} lang={lang} filter={filter}/>
+          <ReviewCards section={section} questions={qs} answers={a.answers ?? {}} attemptId={a.id} lang={lang} filter={filter} uncounted={Math.max(0, EXAM_QUESTIONS - counted)} finishedAt={a.finishedAt != null ? toMs(a.finishedAt) / 1000 : null}/>
         </>)}
     </div>);
 }
-export function ReviewCards({ section, questions, answers, attemptId, lang, filter = "all" }: {
+export function ReviewCards({ section, questions, answers, attemptId, lang, filter = "all", uncounted, finishedAt = null }: {
     section: CoceSection;
     questions: Question[];
     answers: Record<string, string>;
     attemptId: string | number;
     lang: Lang;
     filter?: "all" | "wrong" | "blank";
+    uncounted?: number;
+    finishedAt?: number | null;
 }) {
-    const given = (q: Question): Key | "-" | null => { const v = answers[placementOf(q)]; return v === "A" || v === "B" || v === "C" || v === "D" || v === "-" ? v : null; };
+    const index = useIndex();
+    const raw = (q: Question): Key | "-" | null => { const v = answers[placementOf(q)]; return v === "A" || v === "B" || v === "C" || v === "D" || v === "-" ? v : null; };
+    const left = new Set(questions.filter((q) => section === "co" && raw(q) === "-").slice(0, uncounted ?? MAX_UNCOUNTED).map((q) => q.id));
+    const given = (q: Question): Key | "-" | null => { const v = raw(q); return v === "-" && !left.has(q.id) ? null : v; };
+    const fixedSince = (q: Question) => { const at = index?.fixed?.[q.section]?.[q.level]?.[q.id]; return finishedAt != null && at != null && at > finishedAt; };
     const shown = (q: Question) => { const g = given(q); return filter === "all" ? true : filter === "wrong" ? g !== null && g !== "-" && g !== q.answer : g === null || g === "-"; };
     return (<ol className="cp-review">
-      {questions.map((q, i) => shown(q) && (<QuestionCard key={q.id} q={q} n={q.position ?? i + 1} given={given(q)} attemptId={attemptId} lang={lang} textGroup={section === "ce" && (i === 0 || questions[i - 1].passage !== q.passage || !shown(questions[i - 1]))} textOpen={i === 0}/>))}
+      {questions.map((q, i) => shown(q) && (<QuestionCard key={q.id} q={q} n={q.position ?? i + 1} given={given(q)} attemptId={attemptId} lang={lang} fixed={fixedSince(q)} textGroup={section === "ce" && (i === 0 || questions[i - 1].passage !== q.passage || !shown(questions[i - 1]))} textOpen={i === 0}/>))}
     </ol>);
 }
-function QuestionCard({ q, n, given, attemptId, lang, textGroup, textOpen }: {
+function QuestionCard({ q, n, given, attemptId, lang, textGroup, textOpen, fixed = false }: {
     q: Question;
     n: number;
     given: Key | "-" | null;
@@ -161,6 +171,7 @@ function QuestionCard({ q, n, given, attemptId, lang, textGroup, textOpen }: {
     lang: Lang;
     textGroup: boolean;
     textOpen: boolean;
+    fixed?: boolean;
 }) {
     const w = WORDS[lang];
     const rw = useRoomWords(lang);
@@ -180,6 +191,7 @@ function QuestionCard({ q, n, given, attemptId, lang, textGroup, textOpen }: {
           {tone !== "ok" && <Chip tone="ok">{rw.rightAnswer} {q.answer}</Chip>}
         </span>
       </header>
+      {fixed && <p className="cp-q-fixed">{rw.fixedSince}</p>}
       {co && q.audio && (<div className="cp-q-media">
           <Player ref={player} src={q.audio} resetKey={`${attemptId}/${q.id}`} maxPlays={null} scrubber autoplay={false} lang={lang} preload="none"/>
           {q.transcript && (<details className="cp-fold" onToggle={(e) => setTranscriptOpen(e.currentTarget.open)}>
@@ -199,5 +211,6 @@ function QuestionCard({ q, n, given, attemptId, lang, textGroup, textOpen }: {
       <div className="cr-stem"><p lang="fr">{q.stem}</p></div>
       <Options options={q.options} chosen={chosen} answer={q.answer} reveal disabled english={false} lang={lang} onPick={() => { }}/>
       <Feedback q={q} chosen={given} shown english={false} lang={lang}/>
+      <ReportButton q={q} lang={lang}/>
     </li>);
 }

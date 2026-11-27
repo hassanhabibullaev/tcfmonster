@@ -3,7 +3,7 @@ import { Icon } from "../../ui/ui.tsx";
 import type { Lang } from "../i18n.ts";
 import { Trouble } from "../sim/trouble.tsx";
 import { Hall } from "../sim/hallway.tsx";
-import { finalizeMock, TESTS, type Mock, type TestStage } from "./api.ts";
+import { finalizeMock, nclcText, TESTS, type Mock, type TestStage } from "./api.ts";
 import { retryMarking, watchMarking, type MarkState } from "./marking.ts";
 import { useMockWords } from "./words.ts";
 const POLL_MS = 15000;
@@ -46,7 +46,7 @@ export function Marking({ mock, lang, drafts, onDone }: {
         <span className="hall-row-name">{w[t as TestStage]}</span>
         <span className="hall-row-state">
           {!taken ? <span className="muted">{w.notTaken}</span>
-                : done ? <><Icon name="check" size={16}/>{nclc != null ? `NCLC ${nclc}` : st?.score20 != null ? `${Math.round(st.score20)} / 20` : w.marked}</>
+                : done ? <><Icon name="check" size={16}/>{nclc != null ? `NCLC ${nclcText(nclc)}` : st?.score20 != null ? `${Math.round(st.score20)} / 20` : w.marked}</>
                     : <span className="hall-row-wait"><span className="num">{st ? `${st.tasks.filter((x) => x.status === "done").length} / ${st.tasks.length || 3}` : ""}</span><i className="hall-dot"/></span>}
         </span>
         {failed && sid && (<div className="hall-row-trouble">

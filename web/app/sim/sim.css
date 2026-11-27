@@ -173,6 +173,10 @@ button.room-step:hover { border-color: var(--ink); color: var(--ink); }
 @keyframes iv-pulse { 50% { box-shadow: 0 3px 0 var(--ink), 0 0 0 5px var(--sun-soft); } }
 
 .eo-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; height: var(--room-foot); padding: 0 20px 20px; }
+
+.eo-volume { justify-self: end; display: inline-flex; align-items: center; gap: 8px; color: var(--ink-muted); cursor: pointer; }
+.eo-volume input[type="range"] { width: 110px; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 720px) { .eo-volume input[type="range"] { width: 72px; } }
 .eo-controls > .btn:first-child { justify-self: start; }
 .eo-mic { display: flex; justify-content: center; }
 .btn-mic { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 60px; height: 60px; border-radius: 50%; border: var(--border-strong) solid var(--ink); background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 12px; cursor: pointer; box-shadow: var(--shadow-press); transition: transform var(--duration-quick) var(--ease-out), background var(--duration-quick); touch-action: manipulation; }

@@ -4,7 +4,7 @@ import { go, linkProps } from "../../ui/router.ts";
 import { useT, longDate } from "../i18n.ts";
 import { useMe, useToast } from "../main.tsx";
 import { cefrOf } from "../coce/pages/shared.ts";
-import { getMock, listMocks, TESTS, type Mock, type TestStage } from "./api.ts";
+import { getMock, listMocks, nclcText, TESTS, type Mock, type TestStage } from "./api.ts";
 import { Marking } from "./Marking.tsx";
 import { useMockWords } from "./words.ts";
 import "./mock.css";
@@ -36,7 +36,7 @@ export function cellsOf(mock: Mock, t: TestStage, w: ReturnType<typeof useMockWo
         }).score20 == null ? "—" : String(Math.round((c as {
             score20: number | null;
         }).score20!)), of: "/ 20" };
-    return [{ label: w.score, ...score }, { label: w.nclcWord, n: String(nclcShown(c.nclc)) }, { label: w.cefr, n: levelOfTest(mock, t) }];
+    return [{ label: w.score, ...score }, { label: w.nclcWord, n: nclcText(c.nclc) }, { label: w.cefr, n: levelOfTest(mock, t) }];
 }
 export function sublineOf(mock: Mock, t: TestStage, w: ReturnType<typeof useMockWords>): string {
     const c = mock.result?.[t];
@@ -106,7 +106,7 @@ export function MockResult({ id }: {
       <section className="card mk-overall" data-none={r?.overall == null || undefined}>
         <div className="mk-overall-main">
           <span className="mk-overall-label sim-caps">{w.overallNone}</span>
-          <span className="mk-overall-n">{r?.overall != null ? w.overall(r.overall) : "—"}</span>
+          <span className="mk-overall-n">{r?.overall != null ? w.overall(nclcText(r.overall)) : "—"}</span>
           <span className="mk-overall-sub">{r?.overall != null ? w.overallSub : abandonedIn ? w.endedAbandon(w[abandonedIn]) : ""}</span>
         </div>
         <ul className="mk-overall-tiles mob-only num" aria-hidden="true">
@@ -116,7 +116,7 @@ export function MockResult({ id }: {
         score20: number | null;
     }).score20 == null ? "—" : Math.round((c as {
         score20: number | null;
-    }).score20!)} /20`; return <li key={t} data-low={c && r?.overall != null && nclcShown(c.nclc) === r.overall || undefined}><span>{t.toUpperCase()}</span><b>{c ? nclcShown(c.nclc) : "—"}</b><small>{sc}</small></li>; })}
+    }).score20!)} /20`; return <li key={t} data-low={c && r?.overall != null && nclcShown(c.nclc) === r.overall || undefined}><span>{t.toUpperCase()}</span><b>{c ? nclcText(c.nclc) : "—"}</b><small>{sc}</small></li>; })}
         </ul>
         <div className="mk-overall-side">
           <p className="mk-result-meta">

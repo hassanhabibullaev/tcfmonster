@@ -1,12 +1,12 @@
-import { cached } from "../../api-cache.ts";
 import { useEffect, useMemo, useState } from "react";
+import { coExamMinutes } from "../../../../shared/co-pacing.ts";
 import { BackLink, Button, Chip, Empty, Icon, Mark, Sheet } from "../../../ui/ui.tsx";
 import { go, linkProps } from "../../../ui/router.ts";
 import { longDate, type Lang } from "../../i18n.ts";
 import { api } from "../../api.ts";
 import { WORDS } from "./words.ts";
 import { Nclc } from "./SectionPage.tsx";
-import { armStart, countdown, dayOf, deleteAttempt, finishAttempt, isRunning, noteRunning, resultPath, sallePath, serverNow, toMs, useRunning, DURATION_MIN, EXAM_QUESTIONS, type AttemptMode, type AttemptRow, type CoceSection } from "./shared.ts";
+import { armStart, countdown, dayOf, deleteAttempt, finishAttempt, isLive, isRunning, useAttempts, noteRunning, resultPath, sallePath, serverNow, toMs, useRunning, DURATION_MIN, EXAM_QUESTIONS, type AttemptMode, type AttemptRow, type CoceSection } from "./shared.ts";
 export type ExamCardProps = {
     section: CoceSection;
     exam: number;
@@ -16,23 +16,17 @@ export type ExamCardProps = {
 };
 export function ExamCard({ section, exam, lang }: ExamCardProps) {
     const w = WORDS[lang];
-    const [rows, setRows] = useState<AttemptRow[] | null | undefined>(undefined);
     const [tries, setTries] = useState(0);
-    useEffect(() => {
-        let live = true;
-        setRows(undefined);
-        cached<{
-            attempts: AttemptRow[];
-        }>(`/attempts?section=${section}`).then((d) => live && setRows((d.attempts ?? []).filter((a) => a.section === section && a.exam === exam))).catch(() => live && setRows(null));
-        return () => { live = false; };
-    }, [section, exam, tries]);
+    const all = useAttempts(section, tries).rows;
+    const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
+    const rows = useMemo(() => (all ? all.filter((a) => a.section === section && a.exam === exam && !deleted.has(String(a.id))) : all), [all, section, exam, deleted]);
     const { attempt: running, loaded, set } = useRunning();
     const [mode, setMode] = useState<AttemptMode>("training");
     const [del, setDel] = useState<AttemptRow | null>(null);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => toMs(b.startedAt) - toMs(a.startedAt)), [rows]);
-    const finished = sorted.filter((a) => !isRunning(a));
+    const finished = sorted.filter((a) => !isLive(a, running, loaded));
     const here = !!running && running.section === section && running.exam === exam;
     async function remove() {
         if (!del)
@@ -41,7 +35,7 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
         setFailed(false);
         try {
             await deleteAttempt(del.id);
-            setRows((r) => (r ?? []).filter((a) => a.id !== del.id));
+            setDeleted((d) => new Set(d).add(String(del.id)));
             setDel(null);
         }
         catch {
@@ -61,26 +55,41 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
           <div className="cp-hero-text">
             <h1 id="cp-hero-title" className="display"><span className="desk-only">{w.examTitle(section, exam)}</span><span className="mob-only">{w.examShort(section)}</span></h1>
             <p className="cp-meta">
-              <span>{w.questions(EXAM_QUESTIONS)} · {w.minutes(DURATION_MIN[section])}</span>
+              <span>{w.questions(EXAM_QUESTIONS)} · {w.minutes(section === "co" ? coExamMinutes(exam) : DURATION_MIN[section])}</span>
               {rows === undefined ? <span className="skeleton cp-skel-chip"/> : (<Chip tone={here ? "amber" : finished.length ? "ok" : "new"} dot={here}>{here ? w.running : finished.length ? w.done : w.newExam}</Chip>)}
             </p>
           </div>
         </header>
 
-        {running ? (<Running attempt={running} lang={lang} onGone={() => set(null)}/>) : (<>
+        {running ? (<>
+            <Running attempt={running} lang={lang} onGone={() => set(null)}/>
+            
+            <Button kind="quiet" icon="spark" className="cp-hero-free" onClick={() => go(`/${section}/exam/${exam}/free`)}>{w.modeTraining}</Button>
+          </>) : (<>
             
             <div className="picks cp-picks" role="group" aria-label={w.modeChoice}>
-              {(["training", "exam"] as const).map((m) => (<button key={m} type="button" className="pick" aria-pressed={mode === m} onClick={() => setMode(m)}>
-                  <b><span className="desk-only">{m === "exam" ? w.modeExam : w.modeTraining}</span><span className="mob-only">{m === "exam" ? w.modeExamShort : w.modeTrainingShort}</span></b>
-                  {w.modeLines[m][section].map((l) => <span key={l} className="desk-only">{l}</span>)}
+              {(["training", "exam"] as const).map((m) => (<button key={m} type="button" className="pick cp-mode" data-mode={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                  <span className="cp-mode-head">
+                    <Icon name={m === "exam" ? "clock" : "spark"} size={18} className="cp-mode-icon"/>
+                    <b><span className="desk-only">{m === "exam" ? w.modeExam : w.modeTraining}</span><span className="mob-only">{m === "exam" ? w.modeExamShort : w.modeTrainingShort}</span></b>
+                  </span>
+                  <span className="cp-mode-sum desk-only">{w.modeSummary[m]}</span>
+                  <ModeRows m={m} section={section} lang={lang} className="desk-only"/>
                 </button>))}
             </div>
-            <ul className="cp-mode-lines mob-only">
-              {w.modeLines[mode][section].map((l) => <li key={l}><Icon name="check" size={14}/>{l}</li>)}
-              <li className="cp-mode-clock"><Icon name="clock" size={14}/>{w.lineClock}</li>
-            </ul>
-            <p className="cp-hero-line desk-only">{w.lineClock}</p>
-            <Button kind="primary" className="cp-hero-start" disabled={!loaded} onClick={() => { armStart(section, exam); go(sallePath({ section, exam, mode })); }}>{w.start}</Button>
+            <div className="cp-mode-mob mob-only" data-mode={mode}>
+              <p className="cp-mode-sum">{w.modeSummary[mode]}</p>
+              <ModeRows m={mode} section={section} lang={lang}/>
+            </div>
+            {mode === "exam" && <p className="cp-hero-line"><Icon name="info" size={14}/>{w.lineClock}</p>}
+            <Button kind="primary" className="cp-hero-start" disabled={!loaded} onClick={() => {
+                if (mode === "training") {
+                    go(`/${section}/exam/${exam}/free`);
+                    return;
+                }
+                armStart(section, exam);
+                go(sallePath({ section, exam, mode }));
+            }}>{w.start}</Button>
           </>)}
       </section>
 
@@ -90,10 +99,15 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
             {sorted.map((a) => (<li key={a.id} className="card cp-attempt">
                 <span className="cp-attempt-date">{longDate(dayOf(a.startedAt), lang)}</span>
                 <span className="cp-attempt-mode"><Chip tone={a.mode === "training" ? "sun" : "muted"}>{w.modeShort[a.mode === "training" ? "training" : "exam"]}</Chip></span>
-                {isRunning(a) ? (<>
+                {isLive(a, running, loaded) ? (<>
                     <span className="cp-attempt-score"><Chip tone="amber" dot>{w.running}</Chip></span>
                     <span />
                     <Button size="sm" className="cp-attempt-open" onClick={() => go(sallePath(a))}>{w.resume}</Button>
+                    <span className="cp-attempt-del"/>
+                  </>) : isRunning(a) ? (<>
+                    <span className="cp-attempt-score"><Chip tone="amber">{w.timedOut}</Chip></span>
+                    <span />
+                    <span />
                     <span className="cp-attempt-del"/>
                   </>) : (<>
                     <span className="cp-attempt-score num">{a.score ?? "—"}<span className="muted small"> / 699</span></span>
@@ -164,4 +178,19 @@ function Running({ attempt, lang, onGone }: {
         {failed && <p className="bad-text">{w.failed}</p>}
       </Sheet>
     </div>);
+}
+const ROW_ICONS = ["clock", "play", "eye", "check", "arrowRight", "trendUp"] as const;
+function ModeRows({ m, section, lang, className }: {
+    m: AttemptMode;
+    section: CoceSection;
+    lang: Lang;
+    className?: string;
+}) {
+    const w = WORDS[lang];
+    return (<span className={`cp-mode-rows${className ? ` ${className}` : ""}`} role="list">
+      {w.modeLines[m][section].map((l, i) => (<span key={l} className="cp-mode-row" role="listitem">
+          <Icon name={section === "ce" && i === 1 ? "pencil" : ROW_ICONS[i]} size={15}/>
+          <span>{l}</span>
+        </span>))}
+    </span>);
 }

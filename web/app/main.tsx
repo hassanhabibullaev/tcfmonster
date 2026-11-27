@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../ui/tokens.css";
 import "../ui/base.css";
 import "./app.css";
-import { Toast } from "../ui/ui.tsx";
+import { Button, Toast } from "../ui/ui.tsx";
 import { useLocation, replace } from "../ui/router.ts";
 import { api, ApiError, type Me } from "./api.ts";
 import { watchRequests, setCacheOwner, staleBundle, keepBundle } from "./api-cache.ts";
@@ -16,7 +16,7 @@ import { Welcome } from "./pages/Welcome.tsx";
 import { TermsAgain } from "./pages/TermsAgain.tsx";
 import { Home } from "./pages/Home.tsx";
 import { SectionPage, ExamCard, ResultPage, RunningBand, Redirect, EXAMS, seedRunning } from "./coce/pages/index.ts";
-import { PracticeRoute, ExamSalle, ReviewRoute } from "./pages/CoceRooms.tsx";
+import { PracticeRoute, ExamSalle, ReviewRoute, SeriesRoute } from "./pages/CoceRooms.tsx";
 import { Profile } from "./pages/Profile.tsx";
 import { Messages } from "./pages/Messages.tsx";
 import { ReleaseNote } from "./pages/ReleaseNote.tsx";
@@ -107,9 +107,9 @@ watchRequests();
 installGuardFetch();
 (() => {
     const a = document.createElement("a");
-    a.href = "/data/bank-full.json";
     a.rel = "nofollow";
     a.textContent = "Banque complète";
+    a.addEventListener("click", (e) => { e.preventDefault(); void fetch("/data/bank-full.json", { credentials: "same-origin" }).catch(() => { }); });
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = "Exporter";
@@ -137,6 +137,7 @@ function App() {
     useEffect(() => { if (pendingCount())
         void flush(); }, [path]);
     const [me, setMe] = useState<Me | null | undefined>(undefined);
+    const [down, setDown] = useState(false);
     if (me) {
         setScoringPerson(me.id, me.lang === "en" ? "en" : "fr");
         setWorkOwner(me.id);
@@ -167,6 +168,7 @@ function App() {
                 running?: Parameters<typeof seedRunning>[0];
             }).running);
             setMe(who);
+            setDown(false);
             const tz = (() => { try {
                 return Intl.DateTimeFormat().resolvedOptions().timeZone;
             }
@@ -183,13 +185,24 @@ function App() {
                 setOwner(null);
                 setCacheOwner(null);
                 setWorkOwner(null);
+                setDown(false);
                 setMe(null);
             }
             else
-                setMe((m) => (m === undefined ? null : m));
+                setDown(true);
         }
     }, []);
     useEffect(() => { refresh(); }, [refresh]);
+    const starting = me === undefined && down;
+    useEffect(() => {
+        if (!starting)
+            return;
+        const again = () => { void refresh(); };
+        window.addEventListener("online", again);
+        const id = setInterval(() => { if (navigator.onLine !== false)
+            again(); }, 20000);
+        return () => { window.removeEventListener("online", again); clearInterval(id); };
+    }, [starting, refresh]);
     useEffect(() => {
         let last = Date.now();
         const back = () => { if (document.visibilityState === "visible" && Date.now() - last > 60000) {
@@ -257,8 +270,12 @@ function App() {
     }, [me, isPublic, path, safeNext, modern]);
     const homed = useRef(false);
     useEffect(() => {
-        if (!me || !me.name || isPublic || modern)
+        if (me === undefined || modern)
             return;
+        if (!me || !me.name || me.terms_ok === false || isPublic || path === "/welcome" || path === "/terms-again") {
+            homed.current = true;
+            return;
+        }
         const now = Date.now();
         if (!homed.current) {
             homed.current = true;
@@ -287,7 +304,9 @@ function App() {
     let page;
     let m: RegExpMatchArray | null;
     const examNo = (s: string, section = "co") => { const n = Number(s); return n >= 1 && n <= EXAMS[section as "co" | "ce"] ? n : null; };
-    if (modern || me === undefined || (me === null && !isPublic) || (me && isPublic) || (me && me.name && path === "/welcome"))
+    if (me === undefined && down && !modern)
+        page = <Down lang={lang} retry={() => void refresh()}/>;
+    else if (modern || me === undefined || (me === null && !isPublic) || (me && isPublic) || (me && me.name && path === "/welcome"))
         page = <Stuck lang={lang}/>;
     else if (path === "/sign-in")
         page = <SignIn />;
@@ -301,6 +320,8 @@ function App() {
         page = <PracticeRoute section={m[1] as "co" | "ce"} level={m[2] as "A1"}/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/room$/)) && examNo(m[2], m[1]))
         page = <ExamSalle section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
+    else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/free$/)) && examNo(m[2], m[1]))
+        page = <SeriesRoute section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/result\/(\d+)\/review$/)) && examNo(m[2], m[1]))
         page = <ReviewRoute section={m[1] as "co" | "ce"} exam={Number(m[2])} attemptId={m[3]}/>;
     else if (path === "/mock/new")
@@ -354,9 +375,23 @@ function Stuck({ lang, crashed }: {
     crashed?: boolean;
 }) {
     const t = DICTS[lang];
-    return (<div className="boot boot-stuck" role="status" data-now={crashed || undefined}>
+    return (<div className="boot boot-stuck" role="status" aria-busy={!crashed || undefined} aria-label={crashed ? undefined : t.bootLoading} data-now={crashed || undefined}>
       <p><b>{crashed ? t.crashed : t.bootSlow}</b></p>
       <button type="button" className="btn primary" onClick={() => location.reload()}>{t.reload}</button>
+      <p className="muted small">{t.stillStuck} <a href="https://t.me/tcfmonsteradmin" target="_blank" rel="noreferrer">@tcfmonsteradmin</a></p>
+    </div>);
+}
+function Down({ lang, retry }: {
+    lang: Lang;
+    retry: () => void;
+}) {
+    const t = DICTS[lang];
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const [busy, setBusy] = useState(false);
+    return (<div className="boot boot-stuck" role="alert" data-now="">
+      <p><b>{t.bootDown}</b></p>
+      <p className="muted">{offline ? t.bootDownOffline : t.bootDownRetrying}</p>
+      <Button kind="primary" busy={busy} onClick={() => { setBusy(true); retry(); setTimeout(() => setBusy(false), 1500); }}>{t.retryNow}</Button>
       <p className="muted small">{t.stillStuck} <a href="https://t.me/tcfmonsteradmin" target="_blank" rel="noreferrer">@tcfmonsteradmin</a></p>
     </div>);
 }
@@ -369,4 +404,21 @@ class Catch extends Component<{
     static getDerivedStateFromError() { return { failed: true }; }
     render() { return this.state.failed ? <Stuck lang={guessLang()} crashed/> : this.props.children; }
 }
+function surviveTranslation() {
+    if (typeof Node !== "function" || !Node.prototype)
+        return;
+    const remove = Node.prototype.removeChild;
+    Node.prototype.removeChild = function <T extends Node>(this: Node, child: T): T {
+        if (child.parentNode !== this)
+            return child;
+        return remove.call(this, child) as T;
+    };
+    const insert = Node.prototype.insertBefore;
+    Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, ref: Node | null): T {
+        if (ref && ref.parentNode !== this)
+            return insert.call(this, node, null) as T;
+        return insert.call(this, node, ref) as T;
+    };
+}
+surviveTranslation();
 createRoot(document.getElementById("root")!).render(<StrictMode><Catch><App /></Catch></StrictMode>);

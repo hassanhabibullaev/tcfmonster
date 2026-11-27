@@ -11,10 +11,11 @@ export type TroubleProps = {
         label: string;
         href: string;
     };
+    retryLabel?: string;
     busy?: boolean;
     lang: Lang;
 };
-export function Trouble({ message, final = false, retryIn = null, onRetry, onQuit, link, busy = false, lang }: TroubleProps) {
+export function Trouble({ message, final = false, retryIn = null, onRetry, onQuit, link, retryLabel, busy = false, lang }: TroubleProps) {
     const w = useSimWords(lang);
     return (<div className="trouble" role="status" aria-live="polite">
       <Icon name="alert" size={22}/>
@@ -24,7 +25,7 @@ export function Trouble({ message, final = false, retryIn = null, onRetry, onQui
         <div className="trouble-acts">
           {link && <a className="btn sm" href={link.href}>{link.label}</a>}
           {(final || !!onQuit) && onQuit && <Button size="sm" kind="quiet" onClick={onQuit}>{w.quit}</Button>}
-          {onRetry && <Button size="sm" kind="primary" busy={busy} onClick={onRetry}>{w.retry}</Button>}
+          {onRetry && <Button size="sm" kind="primary" busy={busy} onClick={onRetry}>{retryLabel ?? w.retry}</Button>}
         </div>
       </div>
     </div>);

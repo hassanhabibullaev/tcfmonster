@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, BetaTag, Wordmark } from "../../ui/ui.tsx";
+import { Button, Wordmark } from "../../ui/ui.tsx";
 import { replace } from "../../ui/router.ts";
 import { useT } from "../i18n.ts";
 import { useMe } from "../main.tsx";
@@ -22,7 +22,7 @@ export function TermsAgain() {
             replace(safeNext);
     };
     return (<div className="welcome">
-      <div className="welcome-top"><span className="brand"><img className="logo" src="/app-icon.svg" alt="" width="32" height="32"/><Wordmark /><BetaTag lang={lang}/></span><span className="spacer"/><LangPill /></div>
+      <div className="welcome-top"><span className="brand"><img className="logo" src="/app-icon.svg" alt="" width="32" height="32"/><Wordmark /></span><span className="spacer"/><LangPill /></div>
       <form className="terms-again" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <h1>{t.termsAgain}</h1>
         <div className="terms">
