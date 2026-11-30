@@ -83,6 +83,7 @@ export function setOwner(id: string | null) {
         mergeStored();
         if (queue.length)
             schedule();
+        loadFixes();
     }
     emit();
 }
@@ -215,11 +216,14 @@ export function fixedToRetryCount(state: State, section: Section, level: Level):
         return 0;
     return Object.keys(fixed).filter((qid) => fixedToRetry(state, section, level, qid)).length;
 }
-if (typeof window !== "undefined")
+function loadFixes() {
+    if (typeof window === "undefined")
+        return;
     void loadIndex().then((i) => { if (i?.fixed && fixedMap !== i.fixed) {
         fixedMap = i.fixed;
         emit();
     } }).catch(() => { });
+}
 let soonTimer: ReturnType<typeof setTimeout> | null = null;
 let maxTimer: ReturnType<typeof setTimeout> | null = null;
 let holdUntil = 0;

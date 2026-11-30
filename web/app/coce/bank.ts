@@ -1,5 +1,6 @@
 import type { Level } from "../../../shared/progress.ts";
 import { isFresh } from "../../../shared/exams.ts";
+import { unauthorized } from "../api.ts";
 export type Section = "co" | "ce";
 export type Key = "A" | "B" | "C" | "D";
 export type Option = {
@@ -80,8 +81,8 @@ function load<T>(path: string): Promise<T> {
     if (!p) {
         p = get(path).then(async (r) => {
             if (r.status === 401)
-                location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
-            if (r.status === 403 && ((await r.clone().json().catch(() => null)) as {
+                unauthorized();
+            if (r.status === 403 && !location.pathname.startsWith("/sign-in") && ((await r.clone().json().catch(() => null)) as {
                 error?: string;
             } | null)?.error === "blocked")
                 location.replace("/sign-in?blocked");

@@ -74,7 +74,7 @@ export function latestScore(attempts: AttemptRow[]): {
 }
 export const sallePath = (a: Pick<AttemptRow, "section" | "exam"> & {
     mode?: AttemptMode | null;
-}) => `/${a.section}/exam/${a.exam}/room${a.mode === "training" ? "?mode=training" : ""}`;
+}) => `/${a.section}/exam/${a.exam}/${a.mode === "training" ? "free" : "room"}`;
 const START_KEY = "tcfm-start";
 export function armStart(section: CoceSection, exam: number) {
     try {

@@ -20,15 +20,15 @@ const fr = {
     deleteAttempt: "Supprimer", deleteTitle: "Supprimer cet essai ?", deleteBody: "Il disparaît de vos résultats et de votre tableau de bord.",
     modeChoice: "Mode", modeExam: "Mode examen réel", modeTraining: "Entraînement libre", modeExamShort: "Examen réel", modeTrainingShort: "Entraînement libre", examShort: (s: string) => `Série ${s.toUpperCase()}`, examsOf: (s: string) => `${s.toUpperCase()} · Séries`,
     modeShort: { exam: "Réel", training: "Libre" } as Record<AttemptMode, string>,
-    modeSummary: { exam: "Comme le jour de l'examen.", training: "Les 39 questions de la série, comme à l'entraînement." } as Record<AttemptMode, string>,
+    modeSummary: { exam: "Comme le jour de l'examen.", training: "Le même examen, sans chronomètre et avec toutes les aides." } as Record<AttemptMode, string>,
     modeLines: {
         exam: {
             co: ["35 minutes, le chronomètre ne s'arrête pas", "Chaque enregistrement démarre seul et ne joue qu'une fois", "Aucune aide : ni transcription, ni indice", "Les réponses justes seulement à la fin", "Quelques secondes pour répondre, puis la suite ; pas de retour", "Une note sur 699 et votre NCLC"],
             ce: ["60 minutes, le chronomètre ne s'arrête pas", "Une réponse peut changer tant que le temps court", "Aucune aide : ni indice, ni traduction", "Les réponses justes seulement à la fin", "Allez d'une question à l'autre, comme le jour J", "Une note sur 699 et votre NCLC"],
         },
         training: {
-            co: ["Pas de chronomètre", "Réécoutez autant que vous voulez, à la vitesse voulue", "Transcription, indice et traduction quand vous voulez", "Juste ou faux dès que vous répondez", "Allez à n'importe quelle question", "Compte dans votre progression par niveau, sans note"],
-            ce: ["Pas de chronomètre", "Une question à la fois, à votre rythme", "Texte complet, indice et traduction quand vous voulez", "Juste ou faux dès que vous répondez", "Allez à n'importe quelle question", "Compte dans votre progression par niveau, sans note"],
+            co: ["Pas de chronomètre : 5 minutes ou 2 heures", "Réécoutez autant que vous voulez, à la vitesse voulue", "Transcription, indice et traduction quand vous voulez", "Les réponses justes à la fin, comme à l'examen", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC"],
+            ce: ["Pas de chronomètre : 5 minutes ou 2 heures", "Une réponse peut changer jusqu'à la fin", "Indice et traduction quand vous voulez", "Les réponses justes à la fin, comme à l'examen", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC"],
         },
     } as Record<AttemptMode, Record<"co" | "ce", string[]>>,
     lineClock: "Le temps continue même si vous quittez la salle.",
@@ -66,15 +66,15 @@ const en: Words = {
     deleteAttempt: "Delete", deleteTitle: "Delete this attempt?", deleteBody: "It disappears from your results and your dashboard.",
     modeChoice: "Mode", modeExam: "Real exam mode", modeTraining: "Free practice mode", modeExamShort: "Real exam", modeTrainingShort: "Free practice", examShort: (s) => `${s.toUpperCase()} series`, examsOf: (s) => `${s.toUpperCase()} · Series`,
     modeShort: { exam: "Real", training: "Free" },
-    modeSummary: { exam: "As on exam day.", training: "The series' 39 questions, as in practice." },
+    modeSummary: { exam: "As on exam day.", training: "The same exam, with no timer and every help." },
     modeLines: {
         exam: {
             co: ["35 minutes; the clock never stops", "Each recording starts by itself and plays once", "No help: no transcript, no hint", "Right answers only at the end", "A few seconds to answer, then the next; no going back", "A score out of 699 and your NCLC"],
             ce: ["60 minutes; the clock never stops", "An answer can change while the clock runs", "No help: no hint, no translation", "Right answers only at the end", "Move between the questions, as on the day", "A score out of 699 and your NCLC"],
         },
         training: {
-            co: ["No timer", "Replay as often as you like, at any speed", "Transcript, hint and translation whenever you want", "Right or wrong as soon as you answer", "Go to any question", "Counts in your level progress; no score"],
-            ce: ["No timer", "One question at a time, at your own pace", "Full text, hint and translation whenever you want", "Right or wrong as soon as you answer", "Go to any question", "Counts in your level progress; no score"],
+            co: ["No timer: 5 minutes or 2 hours", "Replay as often as you like, at any speed", "Transcript, hint and translation whenever you want", "Right answers at the end, as in the exam", "Go to any question, back or forward", "A score out of 699 and your NCLC"],
+            ce: ["No timer: 5 minutes or 2 hours", "An answer can change until the end", "Hint and translation whenever you want", "Right answers at the end, as in the exam", "Go to any question, back or forward", "A score out of 699 and your NCLC"],
         },
     },
     lineClock: "The clock keeps running even if you leave the room.",

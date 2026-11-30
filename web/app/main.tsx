@@ -16,7 +16,7 @@ import { Welcome } from "./pages/Welcome.tsx";
 import { TermsAgain } from "./pages/TermsAgain.tsx";
 import { Home } from "./pages/Home.tsx";
 import { SectionPage, ExamCard, ResultPage, RunningBand, Redirect, EXAMS, seedRunning } from "./coce/pages/index.ts";
-import { PracticeRoute, ExamSalle, ReviewRoute, SeriesRoute } from "./pages/CoceRooms.tsx";
+import { PracticeRoute, ExamSalle, ReviewRoute, FreeSalle } from "./pages/CoceRooms.tsx";
 import { Profile } from "./pages/Profile.tsx";
 import { Messages } from "./pages/Messages.tsx";
 import { ReleaseNote } from "./pages/ReleaseNote.tsx";
@@ -321,7 +321,7 @@ function App() {
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/room$/)) && examNo(m[2], m[1]))
         page = <ExamSalle section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/free$/)) && examNo(m[2], m[1]))
-        page = <SeriesRoute section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
+        page = <FreeSalle section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/result\/(\d+)\/review$/)) && examNo(m[2], m[1]))
         page = <ReviewRoute section={m[1] as "co" | "ce"} exam={Number(m[2])} attemptId={m[3]}/>;
     else if (path === "/mock/new")

@@ -56,18 +56,18 @@ export function SignIn() {
     };
     const fail = (err: unknown) => setError(() => message(err));
     async function guarded<T>(path: string, body: Record<string, unknown>, action: string): Promise<T> {
-        const once = async () => api<T>(path, { ...body, ...(trap ? { hp: trap } : {}), turnstile: sitekey ? await token(action) : undefined });
+        const send = (turnstile?: string) => api<T>(path, { ...body, ...(trap ? { hp: trap } : {}), turnstile });
         try {
-            return await once();
+            return await send(action === "code" && sitekey ? await token(action) : undefined);
         }
         catch (err) {
             const d = err instanceof ApiError ? err.data : {};
             if (d.strict)
                 strict = true;
-            if (d.error !== "bot" || !d.turnstile || sitekey === d.turnstile)
+            if (d.error !== "bot" || !d.turnstile)
                 throw err;
             sitekey = String(d.turnstile);
-            return once();
+            return send(await token(action));
         }
     }
     const token = (action: string) => humanToken(sitekey!, action, lang, document.getElementById("ts-slot"), strict ? "always" : "interaction-only").catch(() => "");

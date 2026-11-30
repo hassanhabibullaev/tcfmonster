@@ -64,7 +64,7 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
         {running ? (<>
             <Running attempt={running} lang={lang} onGone={() => set(null)}/>
             
-            <Button kind="quiet" icon="spark" className="cp-hero-free" onClick={() => go(`/${section}/exam/${exam}/free`)}>{w.modeTraining}</Button>
+            <Button kind="quiet" icon="spark" className="cp-hero-free" onClick={() => { armStart(section, exam); go(`/${section}/exam/${exam}/free`); }}>{w.modeTraining}</Button>
           </>) : (<>
             
             <div className="picks cp-picks" role="group" aria-label={w.modeChoice}>
@@ -83,12 +83,8 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
             </div>
             {mode === "exam" && <p className="cp-hero-line"><Icon name="info" size={14}/>{w.lineClock}</p>}
             <Button kind="primary" className="cp-hero-start" disabled={!loaded} onClick={() => {
-                if (mode === "training") {
-                    go(`/${section}/exam/${exam}/free`);
-                    return;
-                }
                 armStart(section, exam);
-                go(sallePath({ section, exam, mode }));
+                go(mode === "training" ? `/${section}/exam/${exam}/free` : sallePath({ section, exam, mode }));
             }}>{w.start}</Button>
           </>)}
       </section>

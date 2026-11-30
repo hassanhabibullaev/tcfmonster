@@ -9,10 +9,9 @@ import { api, ApiError } from "../api.ts";
 import { loadExam, type Question, type Section } from "../coce/bank.ts";
 import type { Level } from "../../../shared/progress.ts";
 import { PracticeRoom, ExamRoom, useRoomWords, DURATION_MIN, TONES, type Attempt, type Help, type Tone } from "../coce/room/index.ts";
-import { noteRunning, currentRunning, takeStart } from "../coce/pages/index.ts";
+import { noteRunning, currentRunning, takeStart, resultPath } from "../coce/pages/index.ts";
 import { Hallway } from "../sim/index.ts";
 import "../sim/sim.css";
-const resultPath = (a: Attempt) => `/${a.section}/exam/${a.exam}/result/${a.id}`;
 const sallePath = (a: Attempt) => `/${a.section}/exam/${a.exam}/room`;
 export function PracticeRoute({ section, level }: {
     section: Section;
@@ -26,14 +25,94 @@ export function PracticeRoute({ section, level }: {
       <PracticeRoom section={section} level={level} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} show={show.length ? show : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
     </Frame>);
 }
-export function SeriesRoute({ section, exam }: {
+export function FreeSalle({ section, exam }: {
     section: Section;
     exam: number;
 }) {
-    const { lang } = useT();
+    const { t, lang } = useT();
+    const rw = useRoomWords(lang);
     const { me, update } = useMe();
-    return (<Frame mode="room">
-      <PracticeRoom section={section} level="A1" series={exam} lang={lang} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/exam/${exam}`)}/>
+    const [st, setSt] = useState<SalleState>({ step: "looking" });
+    const base = `/${section}/exam/${exam}`;
+    const errorOf = (e: unknown) => {
+        const d = e instanceof ApiError ? e.data : {};
+        return d.error === "hold" ? t.hold : d.error === "mock_running" ? t.mockRunning : d.error === "network" ? t.networkError : t.serverError;
+    };
+    const start = useCallback(async () => {
+        setSt({ step: "starting", error: null });
+        try {
+            const [attempt, questions] = await Promise.all([
+                api<{
+                    attempt: Attempt;
+                }>("/attempts", { section, exam, mode: "training" }).then((r) => r.attempt),
+                loadExam(section, exam),
+            ]);
+            try {
+                localStorage.removeItem(`tcfm-exam-${attempt.id}`);
+                localStorage.removeItem(`tcfm-exam-pos-${attempt.id}`);
+            }
+            catch { }
+            replace(`${base}/free?a=${attempt.id}`);
+            setSt({ step: "room", attempt, questions, fresh: true });
+        }
+        catch (e) {
+            setSt({ step: "starting", error: errorOf(e) });
+        }
+    }, [section, exam]);
+    useEffect(() => {
+        let gone = false;
+        void loadExam(section, exam).catch(() => null);
+        const id = Number(new URLSearchParams(location.search).get("a"));
+        const fresh = takeStart(section, exam);
+        (async () => {
+            if (fresh || !id) {
+                if (fresh)
+                    void start();
+                else
+                    replace(base);
+                return;
+            }
+            try {
+                const { attempt } = await api<{
+                    attempt: Attempt;
+                }>(`/attempts/${id}`);
+                if (gone)
+                    return;
+                if (attempt.ended) {
+                    replace(resultPath(attempt));
+                    return;
+                }
+                if (attempt.mode !== "training" || attempt.section !== section || attempt.exam !== exam) {
+                    replace(base);
+                    return;
+                }
+                const questions = await loadExam(section, exam);
+                if (!gone)
+                    setSt({ step: "room", attempt, questions });
+            }
+            catch (e) {
+                if (gone)
+                    return;
+                if (e instanceof ApiError && e.status === 404)
+                    replace(base);
+                else
+                    setSt({ step: "starting", error: errorOf(e) });
+            }
+        })();
+        return () => { gone = true; };
+    }, [section, exam]);
+    if (st.step === "room") {
+        return (<Frame mode="exam">
+        <ExamRoom section={section} exam={exam} attempt={st.attempt} fresh={st.fresh} questions={st.questions} lang={lang} help={(me?.settings?.help as Help | undefined) ?? null} onHelp={(help) => update({ settings: { help } })} onFinished={(a) => replace(resultPath(a))} onLeave={() => go(base)}/>
+      </Frame>);
+    }
+    return (<Frame mode="exam">
+      {st.step === "starting" && st.error ? (<div className="section-page room-missing">
+          <Empty icon={section} title={st.error}>
+            <Button size="sm" icon="refresh" onClick={() => void start()}>{rw.retry}</Button>
+            <Button size="sm" kind="quiet" onClick={() => go(base)}>{rw.back}</Button>
+          </Empty>
+        </div>) : <div className="boot" aria-busy="true"/>}
     </Frame>);
 }
 type SalleState = {
@@ -58,7 +137,9 @@ export function ExamSalle({ section, exam }: {
     const { t, lang } = useT();
     const rw = useRoomWords(lang);
     const [st, setSt] = useState<SalleState>({ step: "looking" });
-    const mode = new URLSearchParams(location.search).get("mode") === "training" ? "training" : "exam";
+    const mode = "exam" as const;
+    useEffect(() => { if (new URLSearchParams(location.search).get("mode") === "training")
+        replace(`/${section}/exam/${exam}`); }, [section, exam]);
     const errorOf = (e: unknown) => {
         const d = e instanceof ApiError ? e.data : {};
         return d.error === "hold" ? t.hold : d.error === "mock_running" ? t.mockRunning : d.error === "network" ? t.networkError : t.serverError;
@@ -75,8 +156,6 @@ export function ExamSalle({ section, exam }: {
                 if (!running) {
                     if (!takeStart(section, exam))
                         replace(`/${section}/exam/${exam}`);
-                    else if (mode === "training")
-                        void start();
                     else
                         setSt({ step: "hall" });
                     return;

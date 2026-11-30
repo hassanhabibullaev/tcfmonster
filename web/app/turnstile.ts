@@ -17,6 +17,10 @@ function load(): Promise<TS> {
         s.async = true;
         s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("turnstile")));
         s.onerror = () => { loading = null; reject(new Error("turnstile")); };
+        setTimeout(() => { if (!window.turnstile) {
+            loading = null;
+            reject(new Error("turnstile"));
+        } }, 20000);
         document.head.appendChild(s);
     });
     return loading;
