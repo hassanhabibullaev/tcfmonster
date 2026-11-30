@@ -74,7 +74,8 @@
 .cp-mode-row .icon { flex: none; margin-top: 2px; color: var(--ink-muted); }
 .cp-mode[data-mode="training"] .cp-mode-row .icon, .cp-mode-mob[data-mode="training"] .cp-mode-row .icon { color: var(--ok); }
 .cp-mode[aria-pressed="true"] .cp-mode-row { color: var(--ink); }
-.cp-mode-mob { display: flex; flex-direction: column; gap: 10px; }
+
+.cp-mode-mob { display: none; flex-direction: column; gap: 10px; }
 .cp-hero-line { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; font-weight: 600; color: var(--ink-muted); margin-top: -8px; }
 .cp-hero-start { align-self: flex-start; height: 56px; padding: 0 40px; font-size: 17px; }
 
@@ -212,6 +213,7 @@
   .cp-picks .pick[aria-pressed="true"] b { color: var(--ink); }
   .cp-picks .cp-mode-head { justify-content: center; }
   .cp-picks .cp-mode-icon { display: none; }
+  .cp-mode-mob { display: flex; }
   .cp-mode-mob .cp-mode-rows { border-top: 0; padding-top: 0; }
   .cp-mode-mob .cp-mode-row { color: var(--ink); }
   .cp-hero-start { width: 100%; align-self: stretch; height: 54px; font-size: 16px; }
