@@ -27,8 +27,8 @@ const fr = {
             ce: ["60 minutes, le chronomètre ne s'arrête pas", "Une réponse peut changer tant que le temps court", "Aucune aide : ni indice, ni traduction", "Les réponses justes seulement à la fin", "Allez d'une question à l'autre, comme le jour J", "Une note sur 699 et votre NCLC"],
         },
         training: {
-            co: ["Pas de chronomètre : 5 minutes ou 2 heures", "Réécoutez autant que vous voulez, à la vitesse voulue", "Transcription, indice et traduction quand vous voulez", "Les réponses justes à la fin, comme à l'examen", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC"],
-            ce: ["Pas de chronomètre : 5 minutes ou 2 heures", "Une réponse peut changer jusqu'à la fin", "Indice et traduction quand vous voulez", "Les réponses justes à la fin, comme à l'examen", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC"],
+            co: ["Pas de chronomètre : 5 minutes ou 2 heures", "Réécoutez autant que vous voulez, à la vitesse voulue", "Transcription, indice et traduction quand vous voulez", "Juste ou faux dès que vous répondez", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC à la fin"],
+            ce: ["Pas de chronomètre : 5 minutes ou 2 heures", "Une question à la fois, à votre rythme", "Indice et traduction quand vous voulez", "Juste ou faux dès que vous répondez", "Allez à n'importe quelle question, avant ou après", "Une note sur 699 et votre NCLC à la fin"],
         },
     } as Record<AttemptMode, Record<"co" | "ce", string[]>>,
     lineClock: "Le temps continue même si vous quittez la salle.",
@@ -73,8 +73,8 @@ const en: Words = {
             ce: ["60 minutes; the clock never stops", "An answer can change while the clock runs", "No help: no hint, no translation", "Right answers only at the end", "Move between the questions, as on the day", "A score out of 699 and your NCLC"],
         },
         training: {
-            co: ["No timer: 5 minutes or 2 hours", "Replay as often as you like, at any speed", "Transcript, hint and translation whenever you want", "Right answers at the end, as in the exam", "Go to any question, back or forward", "A score out of 699 and your NCLC"],
-            ce: ["No timer: 5 minutes or 2 hours", "An answer can change until the end", "Hint and translation whenever you want", "Right answers at the end, as in the exam", "Go to any question, back or forward", "A score out of 699 and your NCLC"],
+            co: ["No timer: 5 minutes or 2 hours", "Replay as often as you like, at any speed", "Transcript, hint and translation whenever you want", "Right or wrong as soon as you answer", "Go to any question, back or forward", "A score out of 699 and your NCLC at the end"],
+            ce: ["No timer: 5 minutes or 2 hours", "One question at a time, at your own pace", "Hint and translation whenever you want", "Right or wrong as soon as you answer", "Go to any question, back or forward", "A score out of 699 and your NCLC at the end"],
         },
     },
     lineClock: "The clock keeps running even if you leave the room.",

@@ -10,6 +10,9 @@ import { Transcript } from "./Transcript.tsx";
 import { Switch } from "./Shell.tsx";
 import type { Help } from "./PracticeRoom.tsx";
 import { Options } from "./Options.tsx";
+import { Feedback } from "./Feedback.tsx";
+import { ReportButton } from "./Report.tsx";
+import { playAnswerTone } from "./sound.ts";
 import { Picker, type PickTone } from "./Picker.tsx";
 import { Rail, type RailHandle } from "./Rail.tsx";
 import { call, serverNow, useKeys, useOnline, usePhone } from "./hooks.ts";
@@ -277,12 +280,16 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const setAnswer = useCallback((key: Key | "-") => {
         if (!q || phase !== "run" || pending)
             return;
+        if (training && /^[ABCD]$/.test(answersRef.current[placementOf(q)] ?? ""))
+            return;
+        if (training && key !== "-")
+            playAnswerTone(key === q.answer);
         unsent.current.add(placementOf(q));
         setAnswers((a) => ({ ...a, [placementOf(q)]: key }));
         if (mock && mockStage)
             mock.store.setAnswer(mockStage, placementOf(q), key);
         schedulePatch();
-    }, [q, phase, schedulePatch, mock, mockStage, pending]);
+    }, [q, phase, schedulePatch, mock, mockStage, pending, training]);
     const go = useCallback((i: number) => { if (i >= 0 && i < total) {
         setGrace(null);
         setIdx(i);
@@ -418,7 +425,14 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
         right: strictOrder ? undefined : () => go(idx + 1),
     });
     const unanswered = useMemo(() => questions.map((x, i) => (answers[placementOf(x)] ? null : i + 1)).filter((v): v is number => v !== null), [questions, answers]);
-    const tone = useCallback((k: number): PickTone => (answers[placementOf(questions[k - 1])] ? "done" : "todo"), [answers, questions]);
+    const tone = useCallback((k: number): PickTone => {
+        const x = questions[k - 1], a = answers[placementOf(x)];
+        if (!a)
+            return "todo";
+        if (!training || a === "-")
+            return "done";
+        return a === x.answer ? "green" : "red";
+    }, [answers, questions, training]);
     const title = useMemo(() => <span className="cr-title-text">{w[section]}{training ? ` · ${w.training}` : ""}</span>, [section, training, w]);
     const done = total - unanswered.length;
     if (!q)
@@ -467,7 +481,9 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const right = (<>
       <div className="cr-stem"><p><span lang="fr">{q.stem}</span>{english && q.stemEn && <span className="cr-en" lang="en">{q.stemEn}</span>}</p></div>
       
-      <Options options={q.options} chosen={chosen} answer={q.answer} reveal={false} disabled={phase !== "run" || (strict && given === "-")} english={english} lang={lang} onPick={setAnswer}/>
+      <Options options={q.options} chosen={chosen} answer={q.answer} reveal={training && !!chosen} disabled={phase !== "run" || (strict && given === "-") || (training && !!chosen)} english={english} lang={lang} onPick={setAnswer}/>
+      {training && <Feedback q={q} chosen={chosen} shown={!!chosen} english={english} lang={lang}/>}
+      {training && !!chosen && !mock && <ReportButton q={q} lang={lang}/>}
     </>);
     const progress: Progress = { n, total, parts: { done }, onOpen: () => (phone ? setPicker(true) : rail.current?.focus()), label: `${w.questionOf(n, total)} · ${w.done} ${done} · ${w.todo} ${total - done}`, popup: phone };
     const last = idx === total - 1;
