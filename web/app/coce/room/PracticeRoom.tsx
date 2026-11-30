@@ -385,7 +385,7 @@ export function PracticeRoom({ section, level, lang, onExit, settings, onSetting
       </Sheet>
     </Shell>);
 }
-type MoreRow = {
+export type MoreRow = {
     icon: "flag" | "refresh" | "alert" | "x" | "chat" | "filter" | "bolt";
     tone?: string;
     label: string;
@@ -393,7 +393,7 @@ type MoreRow = {
     off?: boolean;
     toggle?: boolean;
 };
-function MoreSheet({ open, onClose, rows, label }: {
+export function MoreSheet({ open, onClose, rows, label }: {
     open: boolean;
     onClose: () => void;
     rows: MoreRow[];

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { Button, Sheet } from "../../../ui/ui.tsx";
 import type { Lang } from "../../i18n.ts";
 import { api, ApiError } from "../../api.ts";
@@ -14,10 +14,11 @@ async function levelNumber(q: Question): Promise<number> {
     catch { }
     return q.position ?? 1;
 }
-export function ReportButton({ q, lang, className }: {
+export function ReportButton({ q, lang, className, opener }: {
     q: Question;
     lang: Lang;
     className?: string;
+    opener?: MutableRefObject<(() => void) | null>;
 }) {
     const w = useRoomWords(lang);
     const say = useToast();
@@ -27,6 +28,9 @@ export function ReportButton({ q, lang, className }: {
     const [sending, setSending] = useState(false);
     const [sent, setSent] = useState(false);
     const openSheet = () => { setMessage(""); setOpen(true); void levelNumber(q).then(setN); };
+    useEffect(() => { if (opener)
+        opener.current = openSheet; });
+    useEffect(() => { setSent(false); setN(null); }, [q.id]);
     const send = async () => {
         if (!message.trim() || sending)
             return;

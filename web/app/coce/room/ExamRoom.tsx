@@ -8,7 +8,7 @@ import { Player, type PlayerHandle } from "./Player.tsx";
 import { Caution, Fold, Hint, MiniSeg, Panel, PanelBar, Passage } from "./Passage.tsx";
 import { Transcript } from "./Transcript.tsx";
 import { Switch } from "./Shell.tsx";
-import type { Help } from "./PracticeRoom.tsx";
+import { MoreSheet, type Help, type MoreRow } from "./PracticeRoom.tsx";
 import { Options } from "./Options.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { ReportButton } from "./Report.tsx";
@@ -115,6 +115,8 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const [left, setLeft] = useState(() => (mock ? (mock.endsAt == null ? DURATION_MIN[section] * 60 : (mock.endsAt - serverNow()) / 1000) : (Date.parse(attempt.deadlineAt) - serverNow()) / 1000));
     const [picker, setPicker] = useState(false);
     const [help, setHelp] = useState<Help>(() => helpIn ?? {});
+    const [moreOpen, setMoreOpen] = useState(false);
+    const reportOpen = useRef<(() => void) | null>(null);
     const [sheet, setSheet] = useState<"finish" | "leave" | null>(null);
     const [grace, setGrace] = useState<number | null>(null);
     const [heardId, setHeardId] = useState<string | null>(heardBefore.current ?? null);
@@ -443,7 +445,8 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
         : phase === "failed" ? <><span>{w.finishFailed}</span><Button size="sm" icon="refresh" onClick={() => void finish(lastEnded.current)}>{w.retry}</Button></> : undefined;
     const h = (co ? help.co : help.ce) ?? {};
     const english = training && !!h.english, showHint = training && !!h.hint, showTranscript = training && co && !!help.co?.transcript;
-    const setSwitch = (key: "transcript" | "hint" | "english", v: boolean) => {
+    const autoplay = training && co && !!help.co?.autoplay;
+    const setSwitch = (key: "transcript" | "hint" | "english" | "autoplay", v: boolean) => {
         const nextHelp: Help = { ...help, [section]: { ...(co ? help.co : help.ce), [key]: v } };
         setHelp(nextHelp);
         onHelp?.(nextHelp);
@@ -452,7 +455,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
     const transcriptEl = <Transcript text={q.transcript} textEn={q.transcriptEn} words={q.words} segments={q.segments} english={english} lang={lang} player={player} optionsEn={q.options.map((o) => o.textEn)}/>;
     const leftCol = training && co ? (<>
       {phone && <PanelBar><span className="spacer"/>{langSeg}</PanelBar>}
-      <Player ref={player} src={q.audio ?? ""} resetKey={`${attempt.id}/${q.id}`} maxPlays={null} scrubber autoplay={false} lang={lang} onError={onAudioError}/>
+      <Player ref={player} src={q.audio ?? ""} resetKey={`${attempt.id}/${q.id}`} maxPlays={null} scrubber autoplay={autoplay} lang={lang} onError={onAudioError}/>
       <Caution caution={q.caution} lang={lang}/>
       {phone ? (<>
           {q.image && <img className="cr-picture cr-picture-top" src={q.image} alt=""/>}
@@ -462,6 +465,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
           </div>
         </>) : (<>
           <PanelBar>
+            <Switch label={w.autoplay} on={autoplay} onChange={(v) => setSwitch("autoplay", v)}/>
             <Switch label={w.transcript} on={showTranscript} onChange={(v) => setSwitch("transcript", v)}/>
             <Switch label={w.shortHint} on={showHint} disabled={!q.hint} onChange={(v) => setSwitch("hint", v)}/>
             {langSeg}
@@ -483,7 +487,7 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
       
       <Options options={q.options} chosen={chosen} answer={q.answer} reveal={training && !!chosen} disabled={phase !== "run" || (strict && given === "-") || (training && !!chosen)} english={english} lang={lang} onPick={setAnswer}/>
       {training && <Feedback q={q} chosen={chosen} shown={!!chosen} english={english} lang={lang}/>}
-      {training && !!chosen && !mock && <ReportButton q={q} lang={lang}/>}
+
     </>);
     const progress: Progress = { n, total, parts: { done }, onOpen: () => (phone ? setPicker(true) : rail.current?.focus()), label: `${w.questionOf(n, total)} · ${w.done} ${done} · ${w.todo} ${total - done}`, popup: phone };
     const last = idx === total - 1;
@@ -496,9 +500,18 @@ export function ExamRoom({ section, exam, attempt, questions, lang, onFinished, 
             ? <Button kind="primary" onClick={() => setSheet("finish")} className="cr-main" disabled={phase !== "run"} busy={phase === "finishing"}>{w.finishFree}<Icon name="check" size={20} className="mob-only"/></Button>
             : <Button kind="primary" onClick={next} className="cr-main" disabled={phase !== "run" || !heard || last || pending}>{w.next}<Icon name="chevronRight" size={20} className="mob-only"/></Button>}
     </>);
+    const more = training && !mock ? (<>
+      <ReportButton q={q} lang={lang} className="cr-report desk-only" opener={reportOpen}/>
+      <button type="button" className="cr-more-btn mob-only" aria-label={w.more} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}><Icon name="more" size={20}/></button>
+    </>) : undefined;
+    const moreRows: MoreRow[] = [];
+    if (co)
+        moreRows.push({ icon: "refresh", label: w.autoplay, on: () => setSwitch("autoplay", !autoplay), toggle: autoplay });
+    moreRows.push({ icon: "alert", tone: "bad", label: w.report, on: () => reportOpen.current?.() });
     const whole = unanswered.length === 0;
     return (<div data-frozen={phase === "frozen" || undefined} className="cr-exam-wrap">
-      <Shell mode="exam" section={section} title={title} sub={mock?.sub} lang={lang} page={q?.id} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={w.examNo(exam)} progress={progress} rail={<Rail ref={rail} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>} clock={training ? null : { secondsLeft: left, idle: pending, label: left > 0 ? w.timeLeft : w.timeUp }} band={band} left={leftCol} right={right} foot={foot}>
+      <Shell mode="exam" section={section} title={title} sub={mock?.sub} lang={lang} page={q?.id} more={more} free={training} code={<b><Icon name={section} size={16}/>{section.toUpperCase()}</b>} mid={w.examNo(exam)} progress={progress} rail={<Rail ref={rail} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>} clock={training ? null : { secondsLeft: left, idle: pending, label: left > 0 ? w.timeLeft : w.timeUp }} band={band} left={leftCol} right={right} foot={foot}>
+        {more && <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} rows={moreRows} label={w.more}/>}
         <Picker open={picker} onClose={() => setPicker(false)} current={n} total={total} tone={tone} onPick={strictOrder ? undefined : (k) => go(k - 1)} lang={lang}/>
         
         <Sheet open={sheet === "finish"} title={w.finishTitle} onClose={() => setSheet(null)} className="cr-finish" actions={training

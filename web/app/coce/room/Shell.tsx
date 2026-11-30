@@ -40,8 +40,9 @@ export type ShellProps = {
     english?: boolean;
     strip?: ReactNode;
     page?: string;
+    free?: boolean;
 };
-export function Shell({ mode, section, onBack, backLabel, title, progress, rail, helps, clock, lang, band, left, right, foot, children, sub, code, subline, more, strip, mid, english, page }: ShellProps) {
+export function Shell({ mode, section, onBack, backLabel, title, progress, rail, helps, clock, lang, band, left, right, foot, children, sub, code, subline, more, strip, mid, english, page, free }: ShellProps) {
     const exam = mode === "exam";
     const body = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
@@ -52,7 +53,7 @@ export function Shell({ mode, section, onBack, backLabel, title, progress, rail,
             if (el.scrollTop)
                 el.scrollTop = 0;
     }, [page]);
-    return (<div className="cr" data-mode={mode} data-section={section} data-band={band ? "" : undefined} data-mock={sub ? "" : undefined} data-strip={strip ? "" : undefined} data-english={english || undefined}>
+    return (<div className="cr" data-mode={mode} data-section={section} data-band={band ? "" : undefined} data-mock={sub ? "" : undefined} data-strip={strip ? "" : undefined} data-english={english || undefined} data-free={free || undefined}>
       <RoomBar className="cr-head" lang={lang} time={exam} clock={clock} left={<>
           {onBack && <BackLink onClick={onBack} label={backLabel ?? ""} word={false}/>}
           <div className="cr-title-block">
