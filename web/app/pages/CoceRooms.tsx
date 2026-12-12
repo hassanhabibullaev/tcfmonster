@@ -13,16 +13,17 @@ import { noteRunning, currentRunning, takeStart, resultPath } from "../coce/page
 import { Hallway } from "../sim/index.ts";
 import "../sim/sim.css";
 const sallePath = (a: Attempt) => `/${a.section}/exam/${a.exam}/room`;
-export function PracticeRoute({ section, level }: {
+export function PracticeRoute({ section, level, wrong = false }: {
     section: Section;
     level: Level;
+    wrong?: boolean;
 }) {
     const { lang } = useT();
     const { me, update } = useMe();
     const q = Number(new URLSearchParams(location.search).get("q"));
     const show = (new URLSearchParams(location.search).get("show") ?? "").split(",").filter((t): t is Tone => (TONES as string[]).includes(t));
     return (<Frame mode="room">
-      <PracticeRoom section={section} level={level} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} show={show.length ? show : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
+      <PracticeRoom section={section} level={level} wrong={wrong} lang={lang} start={Number.isInteger(q) && q > 0 ? q : null} show={show.length ? show : null} settings={(me?.settings?.help as Help | undefined) ?? null} onSettings={(help) => update({ settings: { help } })} onExit={() => go(`/${section}/practice`)}/>
     </Frame>);
 }
 export function FreeSalle({ section, exam }: {

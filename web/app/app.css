@@ -223,6 +223,11 @@ select.pinput { cursor: pointer; }
 .x-parts-wrap::before { left: 0; background: linear-gradient(to left, transparent, var(--bg)); }
 .x-parts-wrap[data-more="right"]::after, .x-parts-wrap[data-more="both"]::after { opacity: 1; }
 .x-parts-wrap[data-more="left"]::before, .x-parts-wrap[data-more="both"]::before { opacity: 1; }
+
+@media (min-width: 761px) {
+  .chips.x-parts { flex-wrap: wrap; overflow-x: visible; padding: 2px; scroll-snap-type: none; }
+  .x-parts-wrap::before, .x-parts-wrap::after { display: none; }
+}
 .setup-pick-row:hover { background: var(--surface-2); }
 .x-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); align-items: start; }
 .builder { display: flex; flex-direction: column; gap: var(--space-5); }

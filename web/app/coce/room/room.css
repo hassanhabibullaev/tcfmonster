@@ -449,3 +449,7 @@ button.cr-pick:hover { border-color: var(--ink); }
 .cr-speed-ends { display: flex; justify-content: space-between; margin-top: -4px; font-family: var(--font-mono); font-size: 11px; color: color-mix(in srgb, var(--hall-ink) 65%, transparent); }
 .cr-speed-reset { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--hall-ink); font: inherit; font-size: 13px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .cr-speed-reset:disabled { opacity: .4; text-decoration: none; cursor: default; }
+
+.cr-near-nav { display: flex; justify-content: space-between; gap: 12px; }
+.cr-near-nav .btn { min-width: 132px; }
+.cr:has(.cr-near-nav) .cr-foot .cr-prev, .cr:has(.cr-near-nav) .cr-foot .cr-main { visibility: hidden; }

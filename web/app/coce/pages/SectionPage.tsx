@@ -59,6 +59,7 @@ function Practice({ section, lang }: {
     if (index === null) {
         return <Empty icon={section} title={w.failed}><Button size="sm" icon="refresh" onClick={() => setTries((n) => n + 1)}>{w.retry}</Button></Empty>;
     }
+    const wrongTotal = LEVELS.reduce((sum, l) => sum + counts(levels[l], levelSize(index, section, l)).red, 0);
     return (<>
       <Search section={section} lang={lang}/>
       <ul className="cp-levels">
@@ -88,6 +89,11 @@ function Practice({ section, lang }: {
             </li>);
         })}
       </ul>
+      
+      {wrongTotal > 0 && (<p className="cp-wrong">
+          <a className="btn sm" {...linkProps(`/${section}/practice/wrong`)}><i className="cp-dot bad"/>{w.wrongAll(wrongTotal)}</a>
+          <span className="muted small">{w.wrongAllNote}</span>
+        </p>)}
       <p className="cp-legend">
         <span><i className="cp-dot new"/>{w.legend.grey}</span>
         <span><i className="cp-dot ok"/>{w.legend.green}</span>

@@ -318,6 +318,8 @@ function App() {
         page = <Room s={m[1] as "ee" | "eo"} id={m[2]}/>;
     else if ((m = path.match(/^\/(co|ce)\/practice\/(A1|A2|B1|B2|C1|C2)$/)))
         page = <PracticeRoute section={m[1] as "co" | "ce"} level={m[2] as "A1"}/>;
+    else if ((m = path.match(/^\/(co|ce)\/practice\/wrong$/)))
+        page = <PracticeRoute section={m[1] as "co" | "ce"} level="A1" wrong/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/room$/)) && examNo(m[2], m[1]))
         page = <ExamSalle section={m[1] as "co" | "ce"} exam={Number(m[2])}/>;
     else if ((m = path.match(/^\/(co|ce)\/exam\/(\d{1,2})\/free$/)) && examNo(m[2], m[1]))

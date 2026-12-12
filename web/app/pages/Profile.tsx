@@ -19,6 +19,7 @@ const SW = {
     fr: {
         title: "Réglages", profile: "Profil", account: "Compte", key: "Clé Gemini",
         name: "Prénom", target: "Objectif", targetHelp: "le niveau NCLC que vous visez", date: "Date de l'examen", notRegistered: "pas encore inscrit·e",
+        navNear: "Boutons sous les réponses", navNearHelp: "Précédent et Suivant juste sous les options, à l'entraînement (ordinateur)", on: "Activé", off: "Désactivé", turnOn: "Activer", turnOff: "Désactiver",
         email: "E-mail", password: "Mot de passe", passwordHelp: "changé avec un code envoyé par e-mail", passwordSet: "••••••••",
         keyStatus: "État",
         change: "Modifier", save: "Enregistrer", cancel: "Annuler", remove: "Retirer", replace: "Remplacer", replaceKey: "Remplacer la clé", signOut: "Se déconnecter", signOutKeep: "Garder mon travail ici", signOutErase: "Tout effacer de cet appareil", delete: "Supprimer le compte", deleteShort: "Supprimer",
@@ -29,6 +30,7 @@ const SW = {
     en: {
         title: "Settings", profile: "Profile", account: "Account", key: "Gemini key",
         name: "First name", target: "Goal", targetHelp: "the NCLC level you aim for", date: "Exam date", notRegistered: "not registered yet",
+        navNear: "Buttons under the answers", navNearHelp: "Previous and Next right under the options, in practice (computer)", on: "On", off: "Off", turnOn: "Turn on", turnOff: "Turn off",
         email: "E-mail", password: "Password", passwordHelp: "changed with a code sent by e-mail", passwordSet: "••••••••",
         keyStatus: "Status",
         change: "Change", save: "Save", cancel: "Cancel", remove: "Remove", replace: "Replace", replaceKey: "Replace the key", signOut: "Sign out", signOutKeep: "Keep my work here", signOutErase: "Erase everything from this device", delete: "Delete account", deleteShort: "Delete",
@@ -75,6 +77,8 @@ export function Profile() {
         return null;
     const save = async (patch: Parameters<typeof update>[0]) => { if (await update(patch))
         say(t.saved); setEdit(null); };
+    const help = ((me?.settings as Record<string, unknown> | undefined)?.help ?? {}) as Record<string, unknown>;
+    const navNear = !!help.navNear;
     async function signOut(erase: boolean) {
         setBusy(true);
         await flush().catch(() => { });
@@ -196,6 +200,10 @@ export function Profile() {
             <Calendar value={me.exam_date} none={!me.exam_date} onPick={(d) => void save({ exam_date: d })} onNone={() => void save({ exam_date: null })}/>
           </CalendarPop>
         </span>}/>
+      
+      <div className="desk-only">
+        <Row label={w.navNear} help={w.navNearHelp} value={<span className="muted">{navNear ? w.on : w.off}</span>} action={<Button size="sm" kind="quiet" onClick={() => void save({ settings: { help: { ...help, navNear: !navNear } } })}>{navNear ? w.turnOff : w.turnOn}</Button>}/>
+      </div>
     </>);
     const account = (<>
       <Row label={w.email} value={me.email}/>

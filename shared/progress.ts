@@ -50,6 +50,8 @@ export const MERGED: Record<string, string> = {
     "c24767f2-d89e-5a9e-aac4-19be5bceb5f8": "18a0c124-76c4-4c9a-bec4-e67d17be8066",
     "3305894f-8572-55e8-ac2c-312027279d8b": "0e7130d6-d517-4a59-bdab-ed40b012b49d",
     "af59f853-d354-5197-af75-7f1100186f3c": "6b5f9f2e-a5b1-4022-a1e3-7e4db0a055f3",
+    "4a52446e-9d7a-56fd-9a0c-d8f1db4ff5bf": "03a87b12-bdc6-49e1-a9bc-6be7bf8ef26c",
+    "18c2c96d-d563-5a3e-9360-760a28a582f8": "7d473af4-4318-4bfa-add7-d67613114003",
 };
 export function settle(state: State): State {
     let q: Record<string, Entry> | null = null, x: Record<string, number> | null = null;

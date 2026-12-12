@@ -11,6 +11,7 @@ export type PlayerHandle = {
     pause: () => void;
 };
 export const RATE_MIN = 0.5, RATE_MAX = 2, RATE_STEP = 0.1;
+const FETCH_WAIT_MS = 20000, LOAD_WAIT_MS = 15000, STALL_MS = 12000;
 const RATE_KEY = "tcfm-rate";
 const rateListeners = new Set<() => void>();
 const clampRate = (r: number) => Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(r * 10) / 10));
@@ -85,17 +86,33 @@ export function Player({ src, resetKey, maxPlays, scrubber, autoplay, lang, lock
         if (!whole || !want)
             return;
         let gone = false, made = "";
-        fetch(src)
+        const stop = new AbortController();
+        const late = setTimeout(() => stop.abort(), FETCH_WAIT_MS);
+        fetch(src, { signal: stop.signal })
             .then((r) => { if (!r.ok)
             throw new Error(String(r.status)); return r.blob(); })
             .then((b) => { if (gone)
             return; made = URL.createObjectURL(b); setHeld({ src, tries, url: made }); })
             .catch(() => { if (!gone)
-            setHeld({ src, tries, url: src }); });
-        return () => { gone = true; if (made)
+            setHeld({ src, tries, url: src }); })
+            .finally(() => clearTimeout(late));
+        return () => { gone = true; clearTimeout(late); stop.abort(); if (made)
             URL.revokeObjectURL(made); };
     }, [src, whole, want, tries]);
     const retried = useRef("");
+    const fail = () => {
+        if (retried.current !== resetKey) {
+            retried.current = resetKey;
+            setTries((n) => n + 1);
+            return;
+        }
+        setFailed(true);
+        setPlaying(false);
+        audio.current?.pause();
+        cb.current.onError?.();
+    };
+    const failRef = useRef(fail);
+    failRef.current = fail;
     const whenReady = (fn: () => void) => { if (url)
         fn();
     else {
@@ -120,18 +137,32 @@ export function Player({ src, resetKey, maxPlays, scrubber, autoplay, lang, lock
         a.load();
         const go = pending.current;
         pending.current = null;
+        if (!go && !autoplay)
+            return;
+        const slow = setTimeout(() => { if (a.readyState < 1)
+            failRef.current(); }, LOAD_WAIT_MS);
         if (go) {
             a.addEventListener("loadedmetadata", go, { once: true });
-            return () => a.removeEventListener("loadedmetadata", go);
+            return () => { clearTimeout(slow); a.removeEventListener("loadedmetadata", go); };
         }
-        if (!autoplay)
-            return;
-        const id = setTimeout(() => { a.play().catch((e: unknown) => { if ((e as {
-            name?: string;
-        } | null)?.name === "NotAllowedError")
-            setTap(true); }); }, 350);
-        return () => clearTimeout(id);
+        const id = setTimeout(() => { a.play().catch(refused); }, 350);
+        return () => { clearTimeout(id); clearTimeout(slow); };
     }, [url, resetKey]);
+    useEffect(() => {
+        const a = audio.current;
+        if (!a || !playing)
+            return;
+        let last = a.currentTime, since = Date.now();
+        const id = setInterval(() => {
+            if (a.currentTime !== last) {
+                last = a.currentTime;
+                since = Date.now();
+            }
+            else if (Date.now() - since > STALL_MS)
+                failRef.current();
+        }, 1000);
+        return () => clearInterval(id);
+    }, [playing, url]);
     useEffect(() => {
         const a = audio.current;
         if (!a || !playing)
@@ -149,8 +180,17 @@ export function Player({ src, resetKey, maxPlays, scrubber, autoplay, lang, lock
         window.addEventListener("pagehide", stop);
         return () => { document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", stop); stop(); };
     }, []);
+    const refused = (e: unknown) => {
+        const name = (e as {
+            name?: string;
+        } | null)?.name;
+        if (name === "NotAllowedError")
+            setTap(true);
+        else if (name === "NotSupportedError")
+            failRef.current();
+    };
     const play = () => { const a = audio.current; if (!a || failed || exhausted)
-        return; whenReady(() => { a.play().catch(() => { }); }); };
+        return; whenReady(() => { a.play().catch(refused); }); };
     const pause = () => { if (locked)
         return; audio.current?.pause(); };
     const toggle = () => { const a = audio.current; if (!a)
@@ -196,14 +236,7 @@ export function Player({ src, resetKey, maxPlays, scrubber, autoplay, lang, lock
         }} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); e.currentTarget.playbackRate = rate; }} onDurationChange={(e) => setDur(e.currentTarget.duration)} onEnded={() => { setPlaying(false); setEnded(true); cb.current.onEnded?.(); }} onError={(e) => {
             if (!urlRef.current || e.currentTarget.getAttribute("src") !== urlRef.current)
                 return;
-            if (retried.current !== resetKey) {
-                retried.current = resetKey;
-                setTries((n) => n + 1);
-                return;
-            }
-            setFailed(true);
-            setPlaying(false);
-            cb.current.onError?.();
+            fail();
         }}/>
       <div className="cr-pill">
         {failed ? (<div className="cr-player-failed" role="status">

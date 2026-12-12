@@ -152,11 +152,8 @@ export async function applyLog(sessionId: string, items: LogItem[]): Promise<voi
                 else if (typeof it.candidateText === "string") {
                     const i = turns.findIndex((u) => u.role === "candidate" && u.clipId === it.clipId);
                     const text = clean(it.candidateText);
-                    if (i >= 0 && text) {
-                        const { stitched: _s, ...rest } = turns[i];
-                        void _s;
-                        turns[i] = { ...rest, text };
-                    }
+                    if (i >= 0 && text)
+                        turns[i] = { ...turns[i], text };
                 }
                 else if (typeof it.examinerText === "string") {
                     turns.push({ role: "examiner", text: it.examinerText, t: Number(it.elapsedS) || 0, ...(it.latencyMs != null && Number.isFinite(Number(it.latencyMs)) ? { latencyMs: Math.round(Number(it.latencyMs)) } : {}) });

@@ -17,6 +17,13 @@ type Release = {
 };
 const RELEASES: Release[] = [
     {
+        id: "2026-12-12", date: "2026-12-12", forNew: false, party: false,
+        row: {
+            fr: <>Des bugs corrigés, <a {...linkProps("/co")}>vos questions fausses réunies</a>, 18 questions corrigées</>,
+            en: <>Bug fixes, <a {...linkProps("/co")}>your wrong answers in one place</a>, 18 questions fixed</>,
+        },
+    },
+    {
         id: "2026-11-27", date: "2026-11-27", forNew: true, party: true,
         row: {
             fr: <>Grande mise à jour : des bugs corrigés, vitesse de lecture, <a {...linkProps("/co/exam")}>Entraînement libre</a>, fin de la bêta</>,
@@ -256,6 +263,44 @@ function Nov23Body({ lang, close }: {
       </ul>
     </>);
 }
+const DEC12 = {
+    fr: {
+        title: "Des bugs corrigés, grâce à vous",
+        points: [
+            { icon: "filter", b: "Vos questions fausses, réunies", t: "À l'entraînement d'écoute et de lecture, un bouton rassemble toutes vos réponses fausses, tous niveaux confondus, pour les refaire d'un trait. Vous nous l'aviez demandé !", to: "/co", go: "Essayer" },
+            { icon: "co", b: "Écoute", t: "Vous nous avez écrit qu'un enregistrement ne démarrait plus en plein examen. S'il ne se charge pas, il est maintenant relancé, puis la question est passée sans compter. La page d'une série affiche aussi sa vraie durée." },
+            { icon: "eo", b: "Expression orale", t: "Vos réponses en français s'écrivaient parfois dans une autre langue : elles sont maintenant toujours réécrites en français avant la correction. Le message « micro refusé » explique comment l'autoriser, et toutes les « Parties » des sujets s'affichent sur ordinateur." },
+            { icon: "flag", b: "18 questions corrigées", t: "Grâce à vos signalements. Merci ! Celles dont le texte ou l'enregistrement a changé sont à réessayer dans votre entraînement." },
+        ],
+    },
+    en: {
+        title: "Bug fixes, thanks to you",
+        points: [
+            { icon: "filter", b: "Your wrong answers, in one place", t: "In listening and reading practice, one button gathers every question you got wrong, all levels together, to redo in one go. You asked for it!", to: "/co", go: "Try it" },
+            { icon: "co", b: "Listening", t: "You told us a recording stopped starting in the middle of an exam. If it fails to load, it is now tried again, then the question is passed over without counting. A series' page also shows its real length." },
+            { icon: "eo", b: "Speaking", t: "Your French answers were sometimes written in another language: they are now always written again in French before the marking. The “microphone refused” message explains how to allow it, and every “Partie” of the topics shows on a computer." },
+            { icon: "flag", b: "18 questions fixed", t: "Thanks to your reports. Thank you! Those whose text or recording changed are ready to try again in your practice." },
+        ],
+    },
+} as const;
+function Dec12Body({ lang, close }: {
+    lang: Lang;
+    close: () => void;
+}) {
+    const w = DEC12[lang];
+    return (<>
+      <h2 id="release-title">{w.title}</h2>
+      <ul className="release-points">
+        {w.points.map((p) => {
+            const link = "to" in p ? linkProps(p.to) : null;
+            return (<li key={p.b}>
+              <span className="release-point-icon"><Icon name={p.icon} size={18}/></span>
+              <span><b>{p.b}</b> {p.t}{link && "go" in p && <> <a href={link.href} onClick={(e) => { close(); link.onClick(e); }}>{p.go} →</a></>}</span>
+            </li>);
+        })}
+      </ul>
+    </>);
+}
 function Nov18Body({ lang, close }: {
     lang: Lang;
     close: () => void;
@@ -277,7 +322,7 @@ function Nov18Body({ lang, close }: {
 const BODIES: Record<string, (p: {
     lang: Lang;
     close: () => void;
-}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body, "2026-11-23": Nov23Body, "2026-11-27": Nov27Body };
+}) => ReactNode> = { "2026-11-11": ExamsBody, "2026-11-12": Nov12Body, "2026-11-18": Nov18Body, "2026-11-23": Nov23Body, "2026-11-27": Nov27Body, "2026-12-12": Dec12Body };
 function useConfetti(on: boolean, canvas: React.RefObject<HTMLCanvasElement | null>) {
     useEffect(() => {
         const c = canvas.current;

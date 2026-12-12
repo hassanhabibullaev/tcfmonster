@@ -74,12 +74,12 @@ export function ExamCard({ section, exam, lang }: ExamCardProps) {
                     <b><span className="desk-only">{m === "exam" ? w.modeExam : w.modeTraining}</span><span className="mob-only">{m === "exam" ? w.modeExamShort : w.modeTrainingShort}</span></b>
                   </span>
                   <span className="cp-mode-sum desk-only">{w.modeSummary[m]}</span>
-                  <ModeRows m={m} section={section} lang={lang} className="desk-only"/>
+                  <ModeRows minutes={section === "co" ? coExamMinutes(exam) : undefined} m={m} section={section} lang={lang} className="desk-only"/>
                 </button>))}
             </div>
             <div className="cp-mode-mob mob-only" data-mode={mode}>
               <p className="cp-mode-sum">{w.modeSummary[mode]}</p>
-              <ModeRows m={mode} section={section} lang={lang}/>
+              <ModeRows minutes={section === "co" ? coExamMinutes(exam) : undefined} m={mode} section={section} lang={lang}/>
             </div>
             {mode === "exam" && <p className="cp-hero-line"><Icon name="info" size={14}/>{w.lineClock}</p>}
             <Button kind="primary" className="cp-hero-start" disabled={!loaded} onClick={() => {
@@ -176,17 +176,18 @@ function Running({ attempt, lang, onGone }: {
     </div>);
 }
 const ROW_ICONS = ["clock", "play", "eye", "check", "arrowRight", "trendUp"] as const;
-function ModeRows({ m, section, lang, className }: {
+function ModeRows({ m, section, lang, className, minutes }: {
     m: AttemptMode;
     section: CoceSection;
     lang: Lang;
     className?: string;
+    minutes?: number;
 }) {
     const w = WORDS[lang];
     return (<span className={`cp-mode-rows${className ? ` ${className}` : ""}`} role="list">
       {w.modeLines[m][section].map((l, i) => (<span key={l} className="cp-mode-row" role="listitem">
           <Icon name={section === "ce" && i === 1 ? "pencil" : ROW_ICONS[i]} size={15}/>
-          <span>{l}</span>
+          <span>{i === 0 && m === "exam" && minutes ? l.replace(/^\d+ minutes/, `${minutes} minutes`) : l}</span>
         </span>))}
     </span>);
 }
